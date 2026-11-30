@@ -66,6 +66,9 @@ public:
     bool isModified() const { return m_revision != m_savedRevision; }
     /// Marks the current state as saved.
     void markSaved();
+    /// Marks the document dirty without changing it, so a change that lives
+    /// outside the text (the file's line endings) is still offered for saving.
+    void markModified();
 
     struct Heading {
         int block = 0;
@@ -105,7 +108,14 @@ public:
     void paste();
     void pastePlain();
     void selectAll();
+    void selectWord();
+    void selectLine();
+    /// Selects the blocks the selection touches, each in full.
+    void selectBlock();
     void deleteSelection();
+    void deleteWord();
+    void deleteLine();
+    void deleteBlock();
     /// Inserts Markdown at the caret, parsing what it holds into blocks.
     void insertMarkdown(const QString &markdown);
     /// Types text at the caret, as if from the keyboard.
@@ -122,6 +132,12 @@ public:
     void insertLink();
     void insertImage(const QString &path = {});
     void clearFormat();
+    /// Wraps the selection in an HTML comment, or removes one that is already there.
+    void toggleComment();
+    /// The address of the link the caret stands in, empty when there is none.
+    QString linkAddressAtCaret() const;
+    /// Replaces the link the caret stands in with its text.
+    void removeLink();
 
     // Paragraph menu
     void setHeading(int level);
@@ -140,6 +156,10 @@ public:
     /// Turns a code or math block back into a paragraph of its contents.
     void blockToParagraph();
     void indentList(bool deeper);
+    /// Turns the caret's paragraphs into a GitHub alert quote: `> [!NOTE]`.
+    void insertAlert(const QString &kind);
+    /// -1 toggles, 0 clears the box, 1 checks it. A plain line becomes a task.
+    void setTaskStatus(int status);
 
     // Tables
     bool inTable() const;
@@ -165,6 +185,11 @@ public:
 
     /// Sets the language of the code block with the caret, in its opening fence.
     void setCodeLanguage(const QString &language);
+
+    /// When on (the default), a picture left where it is is written relative to
+    /// the document. Preferences › Image turns this off.
+    void setPreferRelativeImagePaths(bool on) { m_preferRelativeImages = on; }
+    bool preferRelativeImagePaths() const { return m_preferRelativeImages; }
 
     // Find and replace
     struct FindOptions {
@@ -430,6 +455,7 @@ private:
     int m_imageGeneration = 1;
     qreal m_zoom = 1.0;
     QString m_baseDir;
+    bool m_preferRelativeImages = true;
     LinkReferences m_references;
     ImageStore *m_images = nullptr;
     bool m_focusMode = false;

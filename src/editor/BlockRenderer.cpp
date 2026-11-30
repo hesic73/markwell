@@ -7,6 +7,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QCache>
 #include <QFontMetricsF>
+#include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextLayout>
@@ -314,9 +315,30 @@ private:
         return true;
     }
 
+    /// A length from an HTML attribute: percents are of `base`, anything else is pixels.
+    qreal imageLength(const QString &given, qreal base) const
+    {
+        const QString text = given.trimmed();
+        if (text.isEmpty())
+            return -1;
+        bool ok = false;
+        qreal value = 0;
+        if (text.endsWith(QLatin1Char('%')))
+            value = text.chopped(1).toDouble(&ok) / 100.0 * base;
+        else {
+            QString number = text;
+            if (number.endsWith(QLatin1String("px")))
+                number.chop(2);
+            value = number.toDouble(&ok) * m_zoom;
+        }
+        return ok && value > 0 ? value : -1;
+    }
+
     /// A picture; when it cannot be shown, its description in its place.
-    void image(const QString &target, const QString &alt, const QString &width, const QTextCharFormat &format,
-               int sourceFrom, int sourceTo)
+    /// `zoomPercent` is Typora's `style="zoom:N%"`: a scale of the size after
+    /// width and height, or of the picture's own size when neither is set.
+    void image(const QString &target, const QString &alt, const QString &width, const QString &height,
+               qreal zoomPercent, const QTextCharFormat &format, int sourceFrom, int sourceTo)
     {
         m_out.hasImages = true;
         ImageStore::State state = ImageStore::State::Failed;
@@ -339,22 +361,21 @@ private:
         m_out.doc->addResource(QTextDocument::ImageResource, QUrl(name), picture);
         qreal w = picture.width() / picture.devicePixelRatio();
         qreal h = picture.height() / picture.devicePixelRatio();
-        const QString given = width.trimmed();
-        if (!given.isEmpty()) {
-            bool ok = false;
-            qreal value = 0;
-            if (given.endsWith(QLatin1Char('%'))) {
-                value = given.chopped(1).toDouble(&ok) / 100.0 * m_docWidth;
-            } else {
-                QString number = given;
-                if (number.endsWith(QLatin1String("px")))
-                    number.chop(2);
-                value = number.toDouble(&ok) * m_zoom;
-            }
-            if (ok && value > 0) {
-                h = h * value / w;
-                w = value;
-            }
+        const qreal givenW = imageLength(width, m_docWidth);
+        const qreal givenH = imageLength(height, h);
+        if (givenW > 0 && givenH > 0) {
+            w = givenW;
+            h = givenH;
+        } else if (givenW > 0 && w > 0) {
+            h = h * givenW / w;
+            w = givenW;
+        } else if (givenH > 0 && h > 0) {
+            w = w * givenH / h;
+            h = givenH;
+        }
+        if (zoomPercent > 0) {
+            w *= zoomPercent / 100.0;
+            h *= zoomPercent / 100.0;
         }
         const qreal limit = m_docWidth - 2;
         if (w > limit) {
@@ -492,7 +513,7 @@ private:
                         m_cursor.insertText(QString(LineSeparator), format);
                     }
                     addRun(m_cursor.position() - 1, 1, at, 0, true);
-                    image(node.target, alt, QString(), format, at, at);
+                    image(node.target, alt, QString(), QString(), 0, format, at, at);
                     if (m_out.runs.size() > before + 1) {
                         // The picture and the break before it are one unit.
                         Run &brk = m_out.runs[before];
@@ -500,7 +521,7 @@ private:
                         m_out.runs.removeLast();
                     }
                 } else {
-                    image(node.target, alt, QString(), format, map.map(node.start), map.map(node.end));
+                    image(node.target, alt, QString(), QString(), 0, format, map.map(node.start), map.map(node.end));
                 }
                 break;
             }
@@ -518,9 +539,11 @@ private:
                 } else if (node.target == QLatin1String("br")) {
                     atomic(QString(LineSeparator), map.map(node.start), map.map(node.end), format);
                 } else if (node.target == QLatin1String("img")) {
+                    const QString style = htmlAttribute(node.title, QStringLiteral("style"));
+                    static const QRegularExpression zoom(QStringLiteral("zoom\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*%"));
                     image(htmlAttribute(node.title, QStringLiteral("src")), htmlAttribute(node.title, QStringLiteral("alt")),
-                          htmlAttribute(node.title, QStringLiteral("width")), format, map.map(node.start),
-                          map.map(node.end));
+                          htmlAttribute(node.title, QStringLiteral("width")), htmlAttribute(node.title, QStringLiteral("height")),
+                          zoom.match(style).captured(1).toDouble(), format, map.map(node.start), map.map(node.end));
                 } else if (node.target == QLatin1String("!--")) {
                     QTextCharFormat comment = format;
                     comment.setForeground(m_theme.marker);

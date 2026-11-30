@@ -257,6 +257,16 @@ void MarkdownEditor::markSaved()
     }
 }
 
+void MarkdownEditor::markModified()
+{
+    if (m_revision == m_savedRevision)
+        ++m_revision;
+    if (!m_wasModified) {
+        m_wasModified = true;
+        emit modificationChanged(true);
+    }
+}
+
 void MarkdownEditor::setBaseDir(const QString &dir)
 {
     if (m_baseDir == dir)
@@ -2103,7 +2113,9 @@ void MarkdownEditor::pastePlain()
 QString MarkdownEditor::imageMarkdownFor(const QString &path) const
 {
     QString target = m_imagePathMapper ? m_imagePathMapper(path) : path;
-    if (target == path && !m_baseDir.isEmpty()) {
+    // The mapper already applied Preferences › Image. Only when nothing else
+    // rewrote the path, and only when relative paths are wanted, shorten it.
+    if (m_preferRelativeImages && target == path && !m_baseDir.isEmpty()) {
         const QString relative = QDir(m_baseDir).relativeFilePath(path);
         if (!relative.startsWith(QLatin1String("../../")))
             target = relative;
@@ -2168,6 +2180,80 @@ void MarkdownEditor::selectAll()
     m_anchor = docStart();
     m_caret = docEnd();
     updateCaret();
+}
+
+void MarkdownEditor::selectWord()
+{
+    const QString &text = m_blocks[m_caret.block].text;
+    int start = m_caret.offset;
+    int end = m_caret.offset;
+    if (end < text.size() && isWordChar(text.at(end))) {
+        while (start > 0 && isWordChar(text.at(start - 1)))
+            --start;
+        while (end < text.size() && isWordChar(text.at(end)))
+            ++end;
+    } else if (start > 0 && isWordChar(text.at(start - 1))) {
+        while (start > 0 && isWordChar(text.at(start - 1)))
+            --start;
+    }
+    m_anchor = clamp({m_caret.block, start});
+    m_caret = clamp({m_caret.block, end});
+    updateCaret();
+}
+
+void MarkdownEditor::selectLine()
+{
+    const auto [from, to] = selectionRange();
+    const QString &text = m_blocks[from.block].text;
+    const int endOffset = from.block == to.block ? to.offset : int(text.size());
+    const int start = lineStartOf(text, from.offset);
+    const int end = lineEndOf(text, std::max(from.offset, endOffset == from.offset ? from.offset : endOffset - 1));
+    m_anchor = {from.block, start};
+    m_caret = {from.block, end};
+    updateCaret();
+}
+
+void MarkdownEditor::selectBlock()
+{
+    const auto [from, to] = selectionRange();
+    m_anchor = {from.block, 0};
+    m_caret = {to.block, int(m_blocks[to.block].text.size())};
+    updateCaret();
+}
+
+void MarkdownEditor::deleteWord()
+{
+    selectWord();
+    deleteSelection();
+}
+
+void MarkdownEditor::deleteLine()
+{
+    const int index = m_caret.block;
+    const QString &text = m_blocks[index].text;
+    int start = lineStartOf(text, m_caret.offset);
+    int end = lineEndOf(text, m_caret.offset);
+    if (start == 0 && end == text.size()) {
+        deleteBlock();
+        return;
+    }
+    if (end < text.size())
+        ++end;
+    else if (start > 0)
+        --start;
+    beginEdit(EditKind::Other);
+    replaceRange({index, start}, {index, end}, QString());
+    endEdit();
+}
+
+void MarkdownEditor::deleteBlock()
+{
+    const auto [from, to] = selectionRange();
+    beginEdit(EditKind::Other);
+    for (int i = to.block; i >= from.block; --i)
+        removeBlock(i);
+    m_caret = m_anchor = clamp({std::min(from.block, int(m_blocks.size()) - 1), 0});
+    endEdit();
 }
 
 void MarkdownEditor::undo()
@@ -2375,6 +2461,114 @@ void MarkdownEditor::insertImage(const QString &path)
     const Pos at = selectionRange().first;
     insertMarkdown(QStringLiteral("![]()"));
     setCaret({at.block, at.offset + 4});
+}
+
+void MarkdownEditor::toggleComment()
+{
+    const auto [from, to] = selectionRange();
+    if (!hasSelection()) {
+        beginEdit(EditKind::Other);
+        replaceRange(m_caret, m_caret, QStringLiteral("<!--  -->"));
+        if (m_caret.offset >= 4)
+            m_caret.offset -= 4;
+        m_anchor = m_caret;
+        endEdit();
+        return;
+    }
+    if (from.block != to.block) {
+        insertMarkdown(QStringLiteral("<!--\n") + selectedMarkdown() + QStringLiteral("\n-->"));
+        return;
+    }
+    const QString selected = m_blocks[from.block].text.mid(from.offset, to.offset - from.offset);
+    const QString trimmed = selected.trimmed();
+    if (trimmed.startsWith(QLatin1String("<!--")) && trimmed.endsWith(QLatin1String("-->")) && trimmed.size() >= 7) {
+        QString inner = trimmed.mid(4, trimmed.size() - 7);
+        if (inner.startsWith(QLatin1Char(' ')))
+            inner.remove(0, 1);
+        if (inner.endsWith(QLatin1Char(' ')))
+            inner.chop(1);
+        beginEdit(EditKind::Other);
+        replaceRange(from, to, inner);
+        endEdit();
+        return;
+    }
+    insertMarkdown(QStringLiteral("<!-- ") + selected + QStringLiteral(" -->"));
+}
+
+namespace {
+
+struct LinkSpan {
+    int start = -1;
+    int end = -1;
+    int labelStart = -1;
+    int labelEnd = -1;
+    QString href;
+};
+
+void findLink(const QList<InlineNode> &nodes, int source, const ContentMap &map, LinkSpan *found)
+{
+    for (const InlineNode &node : nodes) {
+        const int start = map.map(node.start);
+        const int end = map.map(node.end);
+        if (source < start || source > end)
+            continue;
+        if (node.type == InlineType::Link || node.type == InlineType::AutoLink) {
+            found->start = start;
+            found->end = end;
+            found->labelStart = map.map(node.innerStart);
+            found->labelEnd = map.map(node.innerEnd);
+            found->href = node.target;
+            return;
+        }
+        if (node.type == InlineType::HtmlSpan && node.target.compare(QLatin1String("a"), Qt::CaseInsensitive) == 0) {
+            found->start = start;
+            found->end = end;
+            found->labelStart = map.map(node.innerStart);
+            found->labelEnd = map.map(node.innerEnd);
+            found->href = htmlAttribute(node.title, QStringLiteral("href"));
+            return;
+        }
+        findLink(node.children, source, map, found);
+        if (found->start >= 0)
+            return;
+    }
+}
+
+} // namespace
+
+QString MarkdownEditor::linkAddressAtCaret() const
+{
+    // References are resolved by the editor; look them up on the parsed nodes.
+    const Block &block = m_blocks[m_caret.block];
+    if (block.kind != BlockKind::Paragraph && block.kind != BlockKind::Heading && block.kind != BlockKind::ListItem
+        && block.kind != BlockKind::Quote && block.kind != BlockKind::Table)
+        return {};
+    const ContentMap map = contentMap(block);
+    LinkSpan found;
+    const QList<InlineNode> nodes = cachedInline(map.text, &m_references);
+    findLink(nodes, m_caret.offset, map, &found);
+    if (found.start < 0 && m_caret.offset > 0)
+        findLink(nodes, m_caret.offset - 1, map, &found);
+    return found.href;
+}
+
+void MarkdownEditor::removeLink()
+{
+    const Block &block = m_blocks[m_caret.block];
+    if (block.kind != BlockKind::Paragraph && block.kind != BlockKind::Heading && block.kind != BlockKind::ListItem
+        && block.kind != BlockKind::Quote && block.kind != BlockKind::Table)
+        return;
+    const ContentMap map = contentMap(block);
+    LinkSpan found;
+    findLink(cachedInline(map.text, &m_references), m_caret.offset, map, &found);
+    if (found.start < 0 && m_caret.offset > 0)
+        findLink(cachedInline(map.text, &m_references), m_caret.offset - 1, map, &found);
+    if (found.start < 0 || found.labelStart < 0)
+        return;
+    const QString label = block.text.mid(found.labelStart, std::max(0, found.labelEnd - found.labelStart));
+    beginEdit(EditKind::Other);
+    replaceRange({m_caret.block, found.start}, {m_caret.block, found.end}, label);
+    endEdit();
 }
 
 void MarkdownEditor::clearFormat()
@@ -2639,6 +2833,106 @@ void MarkdownEditor::indentList(bool deeper)
 {
     if (m_blocks[m_caret.block].kind == BlockKind::ListItem)
         tab(!deeper);
+}
+
+void MarkdownEditor::insertAlert(const QString &kind)
+{
+    const int index = m_caret.block;
+    Block &block = m_blocks[index];
+    if (block.kind != BlockKind::Paragraph && block.kind != BlockKind::Heading && block.kind != BlockKind::Quote
+        && block.kind != BlockKind::ListItem)
+        return;
+    const QString marker = QStringLiteral("[!") + kind + QLatin1Char(']');
+    beginEdit(EditKind::Other);
+    if (block.kind == BlockKind::Quote) {
+        static const QRegularExpression alert(
+            QStringLiteral("^(\\s*>\\s*)\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\\]"));
+        QStringList lines = block.text.split(QLatin1Char('\n'));
+        bool replaced = false;
+        for (QString &line : lines) {
+            const QRegularExpressionMatch match = alert.match(line);
+            if (!match.hasMatch())
+                continue;
+            line.replace(int(match.capturedStart()), int(match.capturedLength()), match.captured(1) + marker);
+            replaced = true;
+            break;
+        }
+        if (!replaced)
+            lines.prepend(QStringLiteral("> ") + marker);
+        block.text = lines.join(QLatin1Char('\n'));
+    } else {
+        QStringList out;
+        out.append(QStringLiteral("> ") + marker);
+        if (block.text.trimmed().isEmpty()) {
+            out.append(QStringLiteral("> "));
+        } else {
+            const QStringList lines = block.text.split(QLatin1Char('\n'));
+            for (const QString &line : lines)
+                out.append(line.isEmpty() ? QStringLiteral(">") : QStringLiteral("> ") + line);
+        }
+        block.text = out.join(QLatin1Char('\n'));
+        block.kind = BlockKind::Quote;
+    }
+    touch(block);
+    const int split = block.text.indexOf(QLatin1Char('\n'));
+    m_caret = m_anchor = {index, split < 0 ? int(block.text.size()) : split + 3};
+    reparse(index);
+    endEdit();
+}
+
+void MarkdownEditor::setTaskStatus(int status)
+{
+    const auto [from, to] = selectionRange();
+    bool change = false;
+    for (int i = from.block; i <= to.block && !change; ++i) {
+        const Block &block = m_blocks[i];
+        if (block.kind != BlockKind::Paragraph && block.kind != BlockKind::ListItem)
+            continue;
+        const ListInfo info = listInfo(block.text);
+        if (!info.task)
+            change = true;
+        else {
+            const bool want = status < 0 ? !info.checked : status > 0;
+            change = want != info.checked;
+        }
+    }
+    if (!change)
+        return;
+    beginEdit(EditKind::Other);
+    for (int i = from.block; i <= to.block; ++i) {
+        Block &block = m_blocks[i];
+        if (block.kind != BlockKind::Paragraph && block.kind != BlockKind::ListItem)
+            continue;
+        ListInfo info = listInfo(block.text);
+        if (!info.task) {
+            QString content = block.text;
+            int oldPrefix = 0;
+            if (block.kind == BlockKind::ListItem) {
+                const ContentMap map = contentMap(block);
+                oldPrefix = map.sourceOf.isEmpty() ? 0 : map.sourceOf.first();
+                content = map.text;
+            }
+            const QString prefix = QStringLiteral("- [ ] ");
+            block.text = prefix + content;
+            touch(block);
+            for (Pos *pos : {&m_caret, &m_anchor}) {
+                if (pos->block == i)
+                    pos->offset = std::max(0, pos->offset - oldPrefix) + int(prefix.size());
+            }
+            reparse(i);
+            info = listInfo(block.text);
+        }
+        if (!info.task || info.taskStart < 0 || info.taskStart + 1 >= block.text.size())
+            continue;
+        const bool want = status < 0 ? !info.checked : status > 0;
+        const QChar mark = want ? QLatin1Char('x') : QLatin1Char(' ');
+        if (block.text.at(info.taskStart + 1) == mark)
+            continue;
+        block.text[info.taskStart + 1] = mark;
+        touch(block);
+        reparse(i);
+    }
+    endEdit();
 }
 
 void MarkdownEditor::toggleTask(int index)
