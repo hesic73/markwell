@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "MarkdownEditor.h"
+#include "WordCountPopover.h"
 
 #include <QHash>
 #include <QMainWindow>
@@ -63,6 +64,7 @@ private:
     void updateFooterIcons();
     void newFileInFolder();
     void toggleWordCount();
+    WordCountPopover::Counts counts() const;
     QAction *action(QMenu *menu, const QString &text, const QKeySequence &shortcut, std::function<void()> slot);
 
     // Files
@@ -143,6 +145,7 @@ private:
     QStackedWidget *m_stack = nullptr;
     FindBar *m_find = nullptr;
     NotificationBar *m_notice = nullptr;
+    WordCountPopover *m_wordCount = nullptr;
     QStackedWidget *m_central = nullptr;
     PreferencesPage *m_prefs = nullptr;
     QSplitter *m_splitter = nullptr;

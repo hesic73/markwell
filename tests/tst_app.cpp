@@ -5,6 +5,7 @@
 #include "MarkdownEditor.h"
 #include "PreferencesPage.h"
 #include "Settings.h"
+#include "WordCountPopover.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -410,6 +411,25 @@ private slots:
         bar->next();
         QCOMPARE(bar->counterText(), QStringLiteral("3 / 3"));
         QVERIFY(!bar->isReplacing());
+    }
+
+    void wordCountPopover()
+    {
+        Settings::instance().setValue(pref::ReadingSpeed, 2);
+        MainWindow window;
+        window.show();
+        window.editor()->setMarkdown(QStringLiteral("one two three\n\nfour five\n"));
+        window.editor()->setCaret({0, 7}, {0, 0}); // "one two"
+        triggerAction(window, QStringLiteral("Toggle Word Count Popover"));
+        auto *popover = window.findChild<WordCountPopover *>();
+        QVERIFY(popover);
+        QVERIFY(popover->isVisible());
+        QCOMPARE(popover->value(QStringLiteral("Words")), QStringLiteral("5"));
+        QCOMPARE(popover->value(QStringLiteral("Minutes")), QStringLiteral("3")); // 5 words at 2 a minute
+        QCOMPARE(popover->value(QStringLiteral("Words"), true), QStringLiteral("2"));
+        triggerAction(window, QStringLiteral("Toggle Word Count Popover"));
+        QVERIFY(!popover->isVisible());
+        Settings::instance().reset(pref::ReadingSpeed);
     }
 
     void insertTableDialog()

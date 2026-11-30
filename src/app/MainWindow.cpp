@@ -11,6 +11,7 @@
 #include "PreferencesPage.h"
 #include "Settings.h"
 #include "SidebarViews.h"
+#include "WordCountPopover.h"
 #include "SourceEditor.h"
 
 #include <QAction>
@@ -136,6 +137,14 @@ MainWindow::MainWindow(QWidget *parent)
     m_editor->setImageSaver([this](const QImage &image) { return savePastedImage(image); });
     m_editor->setImagePathMapper([this](const QString &path) { return imagePathFor(path); });
     m_editor->setContextMenuBuilder([this](QMenu *menu, const QPoint &point) { fillContextMenu(menu, point); });
+    // The table toolbar's "More Actions" shows the Table menu's commands, as Typora's.
+    m_editor->setTableMenuBuilder([this](QMenu *menu) {
+        MenuStyle::markContextMenu(menu);
+        const QList<QAction *> actions = m_tableMenu->actions();
+        // Not "Insert Table..." and the line under it: the toolbar belongs to a table already.
+        for (qsizetype i = 2; i < actions.size(); ++i)
+            menu->addAction(actions[i]);
+    });
     m_editor->setHtmlForCopy([this](const QString &markdown) { return markdownToHtml(markdown, m_theme); });
     connect(m_editor, &MarkdownEditor::modificationChanged, this, &MainWindow::updateTitle);
     connect(m_editor, &MarkdownEditor::contentChanged, this, [this] {
@@ -480,6 +489,7 @@ void MainWindow::buildMenus()
         Settings::instance().setValue(pref::StatusBar, m_statusAction->isChecked());
     });
     m_statusAction->setCheckable(true);
+    action(view, tr("Toggle &Word Count Popover"), {}, [this] { toggleWordCount(); });
     view->addSeparator();
     action(view, tr("&Actual Size"), QKeySequence(tr("Ctrl+Shift+0")), [this] { setZoom(1.0); });
     action(view, tr("Zoom &In"), QKeySequence(tr("Ctrl+Shift+=")), [this] { zoom(1); })
@@ -731,15 +741,38 @@ void MainWindow::buildFooter()
     layout->addWidget(m_countButton);
 }
 
+WordCountPopover::Counts MainWindow::counts() const
+{
+    WordCountPopover::Counts counts;
+    const QList<Block> sourceBlocks = isSourceMode() ? blocksFromMarkdown(m_source->markdown()) : QList<Block>();
+    const QList<Block> &blocks = isSourceMode() ? sourceBlocks : m_editor->blocks();
+    counts.words = MarkdownEditor::wordCountOf(blocks);
+    counts.characters = MarkdownEditor::characterCountOf(blocks);
+    counts.lines = MarkdownEditor::lineCountOf(blocks);
+    // Typora rounds reading time up, at the speed set in Preferences › Appearance.
+    const int speed = std::max(1, Settings::instance().number(pref::ReadingSpeed));
+    counts.minutes = counts.words == 0 ? 0 : (counts.words + speed - 1) / speed;
+    if (!isSourceMode() && m_editor->hasSelection()) {
+        const QList<Block> selected = blocksFromMarkdown(m_editor->selectedMarkdown());
+        counts.selection = true;
+        counts.selectedWords = MarkdownEditor::wordCountOf(selected);
+        counts.selectedCharacters = MarkdownEditor::characterCountOf(selected);
+    }
+    return counts;
+}
+
 void MainWindow::toggleWordCount()
 {
-    QMenu menu(this);
-    const QString text = isSourceMode() ? m_source->markdown() : m_editor->markdown();
-    const QList<Block> blocks = isSourceMode() ? blocksFromMarkdown(text) : m_editor->blocks();
-    menu.addAction(tr("%n Words", nullptr, MarkdownEditor::wordCountOf(blocks)))->setEnabled(false);
-    menu.addAction(tr("%n Characters", nullptr, MarkdownEditor::characterCountOf(blocks)))->setEnabled(false);
-    menu.addAction(tr("%n Lines", nullptr, int(text.count(QLatin1Char('\n')))))->setEnabled(false);
-    menu.exec(m_countButton->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
+    if (!m_wordCount) {
+        m_wordCount = new WordCountPopover(this);
+        m_wordCount->setTheme(m_theme);
+    }
+    if (m_wordCount->isVisible()) {
+        m_wordCount->hide();
+        return;
+    }
+    m_wordCount->setCounts(counts());
+    m_wordCount->popUp(m_countButton);
 }
 
 void MainWindow::updateFooterIcons()
@@ -846,6 +879,8 @@ void MainWindow::updateCounts()
         m_countButton->setText(tr("%1 / %n Words", nullptr, words).arg(selected));
     else
         m_countButton->setText(tr("%n Words", nullptr, words));
+    if (m_wordCount && m_wordCount->isVisible())
+        m_wordCount->setCounts(counts());
 }
 
 // ---- Theme -------------------------------------------------------------------------------------
@@ -982,6 +1017,8 @@ void MainWindow::applyChrome()
     setStyleSheet(sheet);
     m_find->setTheme(t);
     m_notice->setTheme(t);
+    if (m_wordCount)
+        m_wordCount->setTheme(t);
     // The sidebar's lists draw their own bands, as Typora's.
     SidebarColors side;
     side.text = sideText;
