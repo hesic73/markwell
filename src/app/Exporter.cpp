@@ -5,6 +5,8 @@
 #include "MathRenderer.h"
 
 #include <QBuffer>
+#include <QDate>
+#include <QLocale>
 #include <QPagedPaintDevice>
 #include <QPainter>
 #include <QRegularExpression>
@@ -297,7 +299,8 @@ img { max-width: 100%; }
 
 } // namespace
 
-QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const QString &title, const QString &baseDir)
+QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const QString &title, const QString &baseDir,
+                     const HtmlOptions &options)
 {
     Q_UNUSED(baseDir);
     LinkReferences references;
@@ -312,10 +315,39 @@ QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const
         }
     }
     HtmlWriter writer(theme, references);
+    QString body = writer.blocks(blocks);
+    QString style;
+    if (options.styled) {
+        style = QStringLiteral("<style>%1</style>\n").arg(css(theme));
+        if (options.outline) {
+            // The headings in a fixed column on the left, linked to their ids.
+            QString list;
+            for (const MarkdownEditor::Heading &heading : MarkdownEditor::headingsOf(blocks)) {
+                const QString text = plainText(heading.title, parseInline(heading.title));
+                list += QStringLiteral("<li class=\"outline-h%1\"><a href=\"#%2\">%3</a></li>\n")
+                            .arg(heading.level)
+                            .arg(escape(slug(text)), escape(text));
+            }
+            body = QStringLiteral("<nav class=\"outline\"><ul>\n%1</ul></nav>\n<main>\n%2</main>\n").arg(list, body);
+            style += QStringLiteral(
+                         "<style>nav.outline { position: fixed; top: 0; left: 0; bottom: 0; width: 260px; overflow: auto;"
+                         " padding: 30px 16px; box-sizing: border-box; border-right: 1px solid %1; background: %2;"
+                         " font-size: 14px; line-height: 1.6; }"
+                         " nav.outline ul { list-style: none; padding: 0; margin: 0; }"
+                         " nav.outline a { color: %3; text-decoration: none; }"
+                         " nav.outline .outline-h2 { padding-left: 14px; } nav.outline .outline-h3 { padding-left: 28px; }"
+                         " nav.outline .outline-h4 { padding-left: 42px; } nav.outline .outline-h5 { padding-left: 56px; }"
+                         " nav.outline .outline-h6 { padding-left: 70px; }"
+                         " @media (min-width: 900px) { body { padding-left: 290px; } }"
+                         " @media (max-width: 899px) { nav.outline { display: none; } }</style>\n")
+                         .arg(theme.border.name(), theme.sidebarBackground.name(), theme.sidebarText.name());
+        }
+    }
     return QStringLiteral("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n"
                           "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-                          "<title>%1</title>\n<style>%2</style>\n</head>\n<body>\n%3</body>\n</html>\n")
-        .arg(escape(title), css(theme), writer.blocks(blocks));
+                          "<title>%1</title>\n%2%3</head>\n<body>\n%4%5</body>\n</html>\n")
+        .arg(escape(title), style, options.head.isEmpty() ? QString() : options.head + QLatin1Char('\n'), body,
+             options.body.isEmpty() ? QString() : options.body + QLatin1Char('\n'));
 }
 
 QString markdownToHtml(const QString &markdown, const EditorTheme &theme)
@@ -326,52 +358,122 @@ QString markdownToHtml(const QString &markdown, const EditorTheme &theme)
         .arg(writer.blocks(blocksFromMarkdown(markdown)));
 }
 
-bool printDocument(const MarkdownEditor *editor, QPagedPaintDevice *device, const EditorTheme &theme)
+QString expandPageText(const QString &text, const PrintOptions &options, int page, int pageCount)
 {
-    QPainter painter;
-    if (!painter.begin(device))
-        return false;
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    QString out = text;
+    out.replace(QLatin1String("${title}"), options.title);
+    out.replace(QLatin1String("${author}"), options.author);
+    out.replace(QLatin1String("${date}"), QLocale().toString(QDate::currentDate(), QLocale::ShortFormat));
+    out.replace(QLatin1String("${pageNo}"), QString::number(page));
+    out.replace(QLatin1String("${pageCount}"), QString::number(pageCount));
+    return out;
+}
+
+bool printDocument(const MarkdownEditor *editor, QPagedPaintDevice *device, const EditorTheme &theme,
+                   const PrintOptions &options)
+{
     // Lay out in CSS pixels, as on screen, and scale to the device.
     const qreal scale = device->logicalDpiX() / 96.0;
-    const QRectF page = device->pageLayout().paintRectPixels(device->logicalDpiX());
-    const qreal width = page.width() / scale;
-    const qreal height = page.height() / scale;
-    painter.scale(scale, scale);
+    const QRectF pageRect = device->pageLayout().paintRectPixels(device->logicalDpiX());
+    const qreal width = pageRect.width() / scale;
+    // Room for a header and a footer, when there are any.
+    constexpr qreal band = 30;
+    const qreal top = options.header.trimmed().isEmpty() ? 0 : band;
+    const qreal bottom = options.footer.trimmed().isEmpty() ? 0 : band;
+    const qreal height = pageRect.height() / scale - top - bottom;
+    if (height < 50)
+        return false;
 
     const std::vector<std::unique_ptr<RenderedBlock>> rendered = editor->renderForPrint(width, theme);
     const QList<Block> &blocks = editor->blocks();
-    qreal y = 0;
-    const auto newPage = [&] {
-        device->newPage();
-        y = 0;
+    int topLevel = 7;
+    if (options.pageBreakOnTopHeadings) {
+        for (const Block &block : blocks) {
+            if (block.kind == BlockKind::Heading)
+                topLevel = std::min(topLevel, headingLevel(block));
+        }
+    }
+
+    // First where everything goes, so that "${pageCount}" is known before painting.
+    struct Piece {
+        int page;
+        size_t block;
+        qreal y;      // on the page
+        qreal from;   // into the block, for blocks taller than a page
+        qreal length;
     };
+    QList<Piece> pieces;
+    int page = 0;
+    qreal y = 0;
     for (size_t i = 0; i < rendered.size(); ++i) {
         const RenderedBlock &block = *rendered[i];
+        const Block &source = blocks[int(i)];
         if (i > 0)
-            y += MarkdownEditor::gapBetween(blocks[int(i) - 1], *rendered[i - 1], blocks[int(i)], block, 1.0);
-        if (blocks[int(i)].kind == BlockKind::Paragraph && blocks[int(i)].text.trimmed().isEmpty())
+            y += MarkdownEditor::gapBetween(blocks[int(i) - 1], *rendered[i - 1], source, block, 1.0);
+        if (source.kind == BlockKind::Paragraph && source.text.trimmed().isEmpty())
             continue;
-        if (y > 0 && y + block.height > height && block.height <= height)
-            newPage();
+        const bool breakHere = source.kind == BlockKind::Heading && headingLevel(source) == topLevel;
+        if (y > 0 && (breakHere || (y + block.height > height && block.height <= height))) {
+            ++page;
+            y = 0;
+        }
         // A block taller than a page is drawn in slices, one per page.
         qreal drawn = 0;
         while (true) {
             const qreal room = height - y;
-            painter.save();
-            painter.translate(0, y - drawn);
-            const QRectF clip(0, drawn, width, std::min(room, block.height - drawn));
-            painter.setClipRect(clip);
-            MarkdownEditor::paintRendered(painter, block, theme, clip, 1.0);
-            painter.restore();
+            pieces.append({page, i, y, drawn, std::min(room, block.height - drawn)});
             if (block.height - drawn <= room) {
                 y += block.height - drawn;
                 break;
             }
             drawn += room;
-            newPage();
+            ++page;
+            y = 0;
         }
+    }
+    const int pageCount = page + 1;
+
+    QPainter painter;
+    if (!painter.begin(device))
+        return false;
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.scale(scale, scale);
+    const auto paintBands = [&](int number) {
+        QFont font = theme.bodyFont();
+        font.setPixelSize(11);
+        painter.setFont(font);
+        painter.setPen(theme.muted);
+        const auto paintText = [&](const QString &text, qreal at) {
+            const QStringList parts = expandPageText(text, options, number, pageCount).split(QLatin1Char('|'));
+            const QRectF line(0, at, width, band - 10);
+            if (parts.size() == 1) {
+                painter.drawText(line, Qt::AlignCenter, parts[0].trimmed());
+                return;
+            }
+            painter.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, parts.value(0).trimmed());
+            painter.drawText(line, Qt::AlignCenter, parts.value(1).trimmed());
+            painter.drawText(line, Qt::AlignRight | Qt::AlignVCenter, parts.value(2).trimmed());
+        };
+        if (top > 0)
+            paintText(options.header, 0);
+        if (bottom > 0)
+            paintText(options.footer, top + height + 10);
+    };
+    int current = 0;
+    paintBands(1);
+    for (const Piece &piece : std::as_const(pieces)) {
+        while (current < piece.page) {
+            device->newPage();
+            ++current;
+            paintBands(current + 1);
+        }
+        painter.save();
+        painter.translate(0, top + piece.y - piece.from);
+        const QRectF clip(0, piece.from, width, piece.length);
+        painter.setClipRect(clip);
+        MarkdownEditor::paintRendered(painter, *rendered[piece.block], theme, clip, 1.0);
+        painter.restore();
     }
     painter.end();
     return true;

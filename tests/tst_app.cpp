@@ -1,3 +1,4 @@
+#include "Exporter.h"
 #include "InWindowDialog.h"
 #include "MainWindow.h"
 #include "MarkdownEditor.h"
@@ -11,6 +12,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QPdfWriter>
+#include <QRegularExpression>
 #include <QLineEdit>
 #include <QTimer>
 #include <QTemporaryDir>
@@ -216,6 +219,50 @@ private slots:
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("# Title\r\n\r\nlines\r\n"));
+    }
+
+    void exportOptions()
+    {
+        const QList<Block> blocks = blocksFromMarkdown(QStringLiteral("# One\n\ntext\n\n# Two\n\n## Two a\n\n# Three\n"));
+        const QString plain = exportToHtml(blocks, EditorTheme::github(), QStringLiteral("t"), QString(), {false});
+        QVERIFY(!plain.contains(QLatin1String("<style")));
+        QVERIFY(plain.contains(QLatin1String("<h1 id=\"one\">One</h1>")));
+        HtmlOptions options;
+        options.outline = true;
+        options.head = QStringLiteral("<meta name=\"x\">");
+        const QString styled = exportToHtml(blocks, EditorTheme::github(), QStringLiteral("t"), QString(), options);
+        QVERIFY(styled.contains(QLatin1String("<style")));
+        QVERIFY(styled.contains(QLatin1String("<nav class=\"outline\">")));
+        QVERIFY(styled.contains(QLatin1String("<a href=\"#two-a\">Two a</a>")));
+        QVERIFY(styled.indexOf(QLatin1String("<meta name=\"x\">")) < styled.indexOf(QLatin1String("</head>")));
+
+        // Each top heading on its own page.
+        MarkdownEditor editor;
+        editor.resize(800, 600);
+        editor.setMarkdown(QStringLiteral("# One\n\ntext\n\n# Two\n\n## Two a\n\n# Three\n"));
+        QTemporaryDir dir;
+        const auto pages = [&](bool breaks) {
+            const QString path = dir.filePath(QStringLiteral("out.pdf"));
+            {
+                QPdfWriter writer(path);
+                PrintOptions print;
+                print.pageBreakOnTopHeadings = breaks;
+                print.footer = QStringLiteral("${pageNo} / ${pageCount}");
+                if (!printDocument(&editor, &writer, EditorTheme::github(), print))
+                    return -1;
+            }
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return -1;
+            const QByteArray pdf = file.readAll();
+            static const QRegularExpression count(QStringLiteral("/Count (\\d+)"));
+            return count.match(QString::fromLatin1(pdf)).captured(1).toInt();
+        };
+        QCOMPARE(pages(false), 1);
+        QCOMPARE(pages(true), 3);
+        PrintOptions print;
+        print.title = QStringLiteral("Doc");
+        QCOMPARE(expandPageText(QStringLiteral("${title} ${pageNo}/${pageCount}"), print, 2, 5), QStringLiteral("Doc 2/5"));
     }
 
     void insertTableDialog()

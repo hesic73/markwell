@@ -34,6 +34,7 @@
 #include <QIntValidator>
 #include <QLineEdit>
 #include <QPrintDialog>
+#include <QPdfWriter>
 #include <QPrinter>
 #include <QSaveFile>
 #include <QScreen>
@@ -272,9 +273,21 @@ void MainWindow::buildMenus()
     });
     file->addSeparator();
     QMenu *exportMenu = file->addMenu(tr("&Export"));
-    action(exportMenu, tr("&PDF..."), {}, [this] { exportPdf(); });
-    action(exportMenu, tr("&HTML..."), {}, [this] { exportHtml(); });
-    action(file, tr("&Print..."), QKeySequence(tr("Ctrl+Alt+P")), [this] { print(); });
+    action(exportMenu, tr("&PDF"), {}, [this] { exportAs(QStringLiteral("pdf")); });
+    action(exportMenu, tr("&HTML"), {}, [this] { exportAs(QStringLiteral("html")); });
+    action(exportMenu, tr("HTML (without styles)"), {}, [this] { exportAs(QStringLiteral("html-plain")); });
+    exportMenu->addSeparator();
+    QAction *previous = action(exportMenu, tr("Export with Previous"), QKeySequence(tr("Ctrl+Shift+E")),
+                               [this] { exportWithPrevious(false); });
+    QAction *overwrite = action(exportMenu, tr("Export and Overwrite with Previous"), {},
+                                [this] { exportWithPrevious(true); });
+    connect(exportMenu, &QMenu::aboutToShow, this, [this, previous, overwrite] {
+        previous->setEnabled(!Settings::instance().text(pref::ExportPrevious).isEmpty());
+        overwrite->setEnabled(!m_lastExport.isEmpty());
+    });
+    exportMenu->addSeparator();
+    action(exportMenu, tr("Export Setting..."), {}, [this] { showPreferences(tr("Export")); });
+    action(file, tr("&Print..."), QKeySequence(tr("Alt+Shift+P")), [this] { print(); });
     file->addSeparator();
     action(file, tr("Pr&eferences..."), QKeySequence(tr("Ctrl+,")), [this] { showPreferences(); });
     file->addSeparator();
@@ -413,7 +426,7 @@ void MainWindow::buildMenus()
     keep(QStringLiteral("strike"), action(format, tr("S&trike"), QKeySequence(tr("Alt+Shift+5")), rich([e] { e->toggleStrike(); })))
         ->setShortcuts({QKeySequence(tr("Alt+Shift+5")), QKeySequence(tr("Alt+%"))});
     keep(QStringLiteral("highlight"), action(format, tr("&Highlight"), QKeySequence(tr("Ctrl+Shift+H")), rich([e] { e->toggleHighlight(); })));
-    keep(QStringLiteral("inlineMath"), action(format, tr("Inline &Math"), QKeySequence(tr("Ctrl+Shift+E")), rich([e] { e->toggleInlineMath(); })));
+    keep(QStringLiteral("inlineMath"), action(format, tr("Inline &Math"), {}, rich([e] { e->toggleInlineMath(); })));
     format->addSeparator();
     keep(QStringLiteral("link"), action(format, tr("&Hyperlink"), QKeySequence(tr("Ctrl+K")), rich([e] { e->insertLink(); })));
     QMenu *image = format->addMenu(tr("&Image"));
@@ -1357,44 +1370,100 @@ QString MainWindow::imagePathFor(const QString &path)
     return imageReference(file);
 }
 
-void MainWindow::exportHtml()
+QString MainWindow::exportSuffix(const QString &format)
 {
-    setSourceMode(false);
-    const QString base = m_path.isEmpty() ? QDir(QDir::homePath()).filePath(tr("Untitled"))
-                                          : QFileInfo(m_path).absolutePath() + QLatin1Char('/') + QFileInfo(m_path).completeBaseName();
-    const QString path = QFileDialog::getSaveFileName(this, tr("Export HTML"), base + QStringLiteral(".html"),
-                                                      tr("HTML (*.html *.htm)"));
-    if (path.isEmpty())
-        return;
-    const QString title = m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).completeBaseName();
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly) ||
-        file.write(exportToHtml(m_editor->blocks(), m_theme, title, m_editor->baseDir()).toUtf8()) < 0) {
-        alert(tr("Export"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
-        return;
-    }
-    file.close();
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    return format == QLatin1String("pdf") ? QStringLiteral(".pdf") : QStringLiteral(".html");
 }
 
-void MainWindow::exportPdf()
+void MainWindow::exportAs(const QString &format)
 {
     setSourceMode(false);
     const QString base = m_path.isEmpty() ? QDir(QDir::homePath()).filePath(tr("Untitled"))
                                           : QFileInfo(m_path).absolutePath() + QLatin1Char('/') + QFileInfo(m_path).completeBaseName();
-    const QString path = QFileDialog::getSaveFileName(this, tr("Export PDF"), base + QStringLiteral(".pdf"), tr("PDF (*.pdf)"));
+    const bool pdf = format == QLatin1String("pdf");
+    QString path = QFileDialog::getSaveFileName(this, pdf ? tr("Export PDF") : tr("Export HTML"), base + exportSuffix(format),
+                                                pdf ? tr("PDF (*.pdf)") : tr("HTML (*.html *.htm)"));
     if (path.isEmpty())
         return;
-    QPrinter printer(QPrinter::HighResolution);
-    printer.setOutputFormat(QPrinter::PdfFormat);
-    printer.setOutputFileName(path);
-    printer.setDocName(QFileInfo(path).completeBaseName());
-    printer.setPageMargins(QMarginsF(18, 18, 18, 18), QPageLayout::Millimeter);
-    if (!printDocument(m_editor, &printer, EditorTheme::byName(m_theme.dark ? QStringLiteral("Github") : m_theme.name))) {
+    if (QFileInfo(path).suffix().isEmpty())
+        path += exportSuffix(format);
+    exportTo(format, path);
+}
+
+bool MainWindow::exportTo(const QString &format, const QString &path)
+{
+    setSourceMode(false);
+    const Settings &settings = Settings::instance();
+    const QString title = m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).completeBaseName();
+    bool ok = false;
+    if (format == QLatin1String("pdf")) {
+        // Dark themes print badly; the PDF takes the light one unless told otherwise.
+        const QString themeName = settings.text(pref::PdfTheme);
+        EditorTheme theme = EditorTheme::byName(!themeName.isEmpty() ? themeName
+                                                : m_theme.dark ? QStringLiteral("Github") : m_theme.name);
+        theme.fontSize = m_theme.fontSize;
+        QPdfWriter writer(path);
+        writer.setResolution(300);
+        writer.setTitle(title);
+        writer.setCreator(QStringLiteral("Open Typora"));
+        writer.setAuthor(settings.text(pref::PdfAuthor));
+        static const QHash<QString, QPageSize::PageSizeId> papers = {
+            {QStringLiteral("A3"), QPageSize::A3},         {QStringLiteral("A4"), QPageSize::A4},
+            {QStringLiteral("A5"), QPageSize::A5},         {QStringLiteral("B5"), QPageSize::B5},
+            {QStringLiteral("Letter"), QPageSize::Letter}, {QStringLiteral("Legal"), QPageSize::Legal}};
+        writer.setPageSize(QPageSize(papers.value(settings.text(pref::PdfPaper), QPageSize::A4)));
+        const qreal margin = std::clamp(settings.number(pref::PdfMargin), 0, 60);
+        writer.setPageMargins(QMarginsF(margin, margin, margin, margin), QPageLayout::Millimeter);
+        PrintOptions options;
+        options.header = settings.text(pref::PdfHeader);
+        options.footer = settings.text(pref::PdfFooter);
+        options.title = title;
+        options.author = settings.text(pref::PdfAuthor);
+        options.pageBreakOnTopHeadings = settings.flag(pref::PdfPageBreak);
+        ok = printDocument(m_editor, &writer, theme, options);
+    } else {
+        const QString themeName = settings.text(pref::HtmlTheme);
+        EditorTheme theme = themeName.isEmpty() ? m_theme : EditorTheme::byName(themeName);
+        HtmlOptions options;
+        options.styled = format != QLatin1String("html-plain");
+        options.outline = settings.flag(pref::HtmlOutline);
+        options.head = settings.text(pref::HtmlHead);
+        options.body = settings.text(pref::HtmlBody);
+        QSaveFile file(path);
+        ok = file.open(QIODevice::WriteOnly)
+            && file.write(exportToHtml(m_editor->blocks(), theme, title, m_editor->baseDir(), options).toUtf8()) >= 0
+            && file.commit();
+    }
+    if (!ok) {
         alert(tr("Export"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
+        return false;
+    }
+    // Remembered for "Export with Previous".
+    Settings::instance().setValue(pref::ExportPrevious, format);
+    m_lastExport = path;
+    m_lastExportFormat = format;
+    const QUrl file = QUrl::fromLocalFile(path);
+    const QUrl folder = QUrl::fromLocalFile(QFileInfo(path).absolutePath());
+    if (settings.flag(pref::OpenExportedFile))
+        QDesktopServices::openUrl(file);
+    if (settings.flag(pref::OpenExportedFolder))
+        QDesktopServices::openUrl(folder);
+    m_notice->notify(QString(), tr("Exported to <b>%1</b>").arg(QFileInfo(path).fileName().toHtmlEscaped()),
+                     QDir::toNativeSeparators(QFileInfo(path).absolutePath()),
+                     {{tr("Open"), [file] { QDesktopServices::openUrl(file); }},
+                      {tr("Reveal"), [folder] { QDesktopServices::openUrl(folder); }}},
+                     8000);
+    return true;
+}
+
+void MainWindow::exportWithPrevious(bool overwrite)
+{
+    if (overwrite && !m_lastExport.isEmpty()) {
+        exportTo(m_lastExportFormat, m_lastExport);
         return;
     }
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    const QString format = Settings::instance().text(pref::ExportPrevious);
+    exportAs(format.isEmpty() ? QStringLiteral("pdf") : format);
 }
 
 void MainWindow::print()

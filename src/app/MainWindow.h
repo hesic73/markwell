@@ -70,8 +70,11 @@ private:
     void reloadFromDisk();
     void addRecent(const QString &path);
     void rebuildRecent();
-    void exportHtml();
-    void exportPdf();
+    /// Asks where, then exports: "pdf", "html" or "html-plain".
+    void exportAs(const QString &format);
+    bool exportTo(const QString &format, const QString &path);
+    void exportWithPrevious(bool overwrite);
+    static QString exportSuffix(const QString &format);
     void print();
     QString savePastedImage(const QImage &image);
     QString imagePathFor(const QString &path);
@@ -158,6 +161,8 @@ private:
     QTimer m_autosaveTimer;
     QFileSystemWatcher *m_watcher = nullptr;
     bool m_writing = false;
+    QString m_lastExport;
+    QString m_lastExportFormat;
     /// The document's line endings, kept when saving.
     bool m_crlf = false;
 };
