@@ -319,6 +319,29 @@ private slots:
         QCOMPARE(typing->caret().offset, 5);
     }
 
+    void syntaxHiddenWhileWindowInactive()
+    {
+        auto e = make(QStringLiteral("```python\nx = 1\n```\n"));
+        e->show();
+        e->activateWindow();
+        if (!QTest::qWaitForWindowActive(e.get()))
+            QSKIP("This platform does not activate windows.");
+        e->setCaret({0, 12});
+        auto *field = e->findChild<CodeLanguageField *>();
+        QVERIFY(field && field->isVisible());
+        // Another window comes forward: the block reads as it will look, its tools put away.
+        QWidget other;
+        other.resize(100, 100);
+        other.show();
+        other.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&other));
+        QVERIFY(!field->isVisible());
+        e->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(e.get()));
+        QVERIFY(field->isVisible());
+        QCOMPARE(e->caret().offset, 12);
+    }
+
     void tableMoveRowsAndColumns()
     {
         auto e = make(QStringLiteral("| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |\n"));
