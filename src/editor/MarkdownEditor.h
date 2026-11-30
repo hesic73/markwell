@@ -243,6 +243,38 @@ private:
         std::shared_ptr<RenderedBlock> render;
         SlotKey key;
         int imageGeneration = 0;
+        /// When the rendering was last asked for, to drop the least recently used.
+        quint64 lastUse = 0;
+    };
+    /// What the editor keeps of every block's place in the document. Only the
+    /// blocks near the screen (and the caret) are laid out; the others keep a
+    /// height, measured when they were last laid out or else estimated.
+    struct Geometry {
+        quint64 revision = 0;
+        BlockKind kind = BlockKind::Paragraph;
+        int blankAfter = 1;
+        qreal height = -1;
+        qreal marginTop = 0;
+        qreal marginBottom = 0;
+        int listNumber = 1;
+        int listDepth = 0;
+        /// The height is that of a layout at the current width, zoom and theme, not a guess.
+        bool measured = false;
+        bool hasImages = false;
+        bool toc = false;
+        bool definesReference = false;
+    };
+    /// The view's position: a block and the distance from its top to the top
+    /// of the view. Kept while heights above it change, so nothing moves.
+    struct ScrollAnchor {
+        int block = 0;
+        qreal offset = 0;
+    };
+    struct LayoutKey {
+        qreal width = 0;
+        qreal zoom = 0;
+        int fonts = 0;
+        bool operator==(const LayoutKey &) const = default;
     };
     struct Snapshot {
         QList<Block> blocks;
@@ -254,18 +286,33 @@ private:
 
     // Layout
     void relayout();
+    /// Brings m_geometry in line with m_blocks after edits, and with the width, zoom and theme.
+    void syncGeometry();
+    void renumberLists(int from, int to);
     void ensureRendered(int index);
     SlotKey slotKey(int index) const;
+    /// Lays a block out if needed and takes its height as measured.
     RenderedBlock *render(int index);
     qreal columnLeft() const;
     qreal columnWidth() const;
     qreal gapBefore(int index) const;
+    void ensureYs() const;
+    qreal blockY(int index) const;
+    /// The block whose extent (the gap above it included) holds a content y.
+    int anchorIndexAt(qreal contentY) const;
+    void captureAnchor();
+    /// Sets the scroll range, and the position from the anchor.
+    void applyAnchor();
+    /// Lays out the blocks on screen and a screen above and below it.
+    void layoutViewport();
+    /// Measures the blocks within a screen of `block`, before scrolling to it.
+    void measureAround(int block);
+    void trimRenders();
     int blockAtY(qreal contentY) const;
     Pos positionAt(const QPoint &viewportPoint);
     QRectF caretRectInViewport() const;
     void ensureCaretVisible();
     void updateCaret();
-    void computeListNumbers();
     void collectReferences();
     int parentIndent(int index) const;
     void applyPreedit(RenderedBlock *render);
@@ -315,10 +362,27 @@ private:
 
     QList<Block> m_blocks;
     QHash<quint64, Slot> m_renders;
-    QList<qreal> m_ys;
-    QList<int> m_listNumbers;
-    QList<int> m_listDepths;
-    qreal m_contentHeight = 0;
+    quint64 m_useClock = 0;
+    QBasicTimer m_trimTimer;
+    QList<Geometry> m_geometry;
+    /// Top of each block; valid below m_ysValid.
+    mutable QList<qreal> m_ys;
+    mutable int m_ysValid = 0;
+    mutable qreal m_contentHeight = 0;
+    HeightEstimator m_estimator;
+    LayoutKey m_layoutKey;
+    int m_geometryTheme = 0;
+    int m_geometryImages = 0;
+    int m_fontGeneration = 1;
+    int m_tocCount = 0;
+    quint64 m_caretRevision = 0;
+    int m_caretIndex = 0;
+    ScrollAnchor m_viewAnchor;
+    /// Set while the editor itself moves the scroll bar.
+    bool m_settingScroll = false;
+    /// Above zero while measuring a batch of blocks; the anchor is applied after.
+    int m_batch = 0;
+    bool m_heightsChanged = false;
 
     Pos m_caret;
     Pos m_anchor;

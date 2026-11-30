@@ -220,6 +220,9 @@ void MarkdownEditor::setMarkdown(const QString &markdown)
         text.remove(0, 1);
     m_blocks = blocksFromMarkdown(text);
     m_renders.clear();
+    m_geometry.clear();
+    m_toc.clear();
+    m_tocCount = 0;
     m_undo.clear();
     m_redo.clear();
     m_lastEdit = EditKind::None;
@@ -228,8 +231,11 @@ void MarkdownEditor::setMarkdown(const QString &markdown)
     m_caret = m_anchor = firstPos(0);
     m_revision = m_savedRevision = Block::nextRevision();
     m_wasModified = false;
-    relayout();
+    m_viewAnchor = {};
+    m_settingScroll = true;
     verticalScrollBar()->setValue(0);
+    m_settingScroll = false;
+    relayout();
     emit contentChanged();
     emit modificationChanged(false);
     emit caretMoved();
@@ -263,6 +269,7 @@ void MarkdownEditor::setTheme(const EditorTheme &theme)
 {
     m_theme = theme;
     ++m_themeGeneration;
+    ++m_fontGeneration;
     QPalette palette = viewport()->palette();
     palette.setColor(QPalette::Base, theme.background);
     palette.setColor(QPalette::Window, theme.background);
@@ -335,7 +342,8 @@ void MarkdownEditor::goToBlock(int block)
     if (block < 0 || block >= m_blocks.size())
         return;
     setCaret(lastPos(block));
-    verticalScrollBar()->setValue(int(m_ys.value(block) - 16 * m_zoom));
+    measureAround(block);
+    verticalScrollBar()->setValue(int(blockY(block) - 16 * m_zoom));
     setFocus();
 }
 
@@ -357,10 +365,8 @@ void MarkdownEditor::setCaretOffset(int offset)
     }
     const int within = std::clamp(offset - int(offsets.value(block)), 0, int(m_blocks[block].text.size()));
     setCaret(clamp({block, within}));
-    if (m_ys.size() > block) {
-        const qreal y = m_ys[block];
-        verticalScrollBar()->setValue(int(y - viewport()->height() / 3));
-    }
+    measureAround(block);
+    verticalScrollBar()->setValue(int(blockY(block) - viewport()->height() / 3));
 }
 
 void MarkdownEditor::setCaret(Pos caret, Pos anchor)
@@ -419,19 +425,14 @@ qreal MarkdownEditor::columnLeft() const
     return std::floor((viewport()->width() - columnWidth()) / 2.0);
 }
 
-void MarkdownEditor::computeListNumbers()
-{
-    numberLists(m_blocks, m_listNumbers, m_listDepths);
-}
-
 MarkdownEditor::SlotKey MarkdownEditor::slotKey(int index) const
 {
     SlotKey key;
     key.width = columnWidth();
     key.zoom = m_zoom;
     key.theme = m_themeGeneration;
-    key.listNumber = m_listNumbers.value(index);
-    key.listDepth = m_listDepths.value(index);
+    key.listNumber = m_geometry.value(index).listNumber;
+    key.listDepth = m_geometry.value(index).listDepth;
     if (isTableOfContents(m_blocks[index])) {
         QString headings;
         for (const TocEntry &entry : m_toc)
@@ -450,6 +451,7 @@ void MarkdownEditor::ensureRendered(int index)
 {
     const Block &block = m_blocks[index];
     Slot &slot = m_renders[block.revision];
+    slot.lastUse = ++m_useClock;
     const SlotKey key = slotKey(index);
     if (slot.render && slot.key == key && !(slot.render->hasImages && slot.imageGeneration != m_imageGeneration))
         return;
@@ -458,8 +460,8 @@ void MarkdownEditor::ensureRendered(int index)
     context.width = columnWidth();
     context.zoom = m_zoom;
     context.caret = index == m_caret.block ? m_caret.offset : -1;
-    context.listNumber = m_listNumbers.value(index, 1);
-    context.listDepth = m_listDepths.value(index, 0);
+    context.listNumber = key.listNumber;
+    context.listDepth = key.listDepth;
     context.baseDir = m_baseDir;
     context.references = &m_references;
     context.images = m_images;
@@ -492,7 +494,21 @@ void MarkdownEditor::applyPreedit(RenderedBlock *render)
 RenderedBlock *MarkdownEditor::render(int index)
 {
     ensureRendered(index);
-    return m_renders[m_blocks[index].revision].render.get();
+    RenderedBlock *r = m_renders[m_blocks[index].revision].render.get();
+    Geometry &geometry = m_geometry[index];
+    geometry.hasImages = r->hasImages;
+    if (!geometry.measured || geometry.height != r->height) {
+        const bool moved = geometry.height != r->height;
+        geometry.height = r->height;
+        geometry.measured = true;
+        if (moved) {
+            m_ysValid = std::min(m_ysValid, index + 1);
+            m_heightsChanged = true;
+            if (m_batch == 0)
+                applyAnchor();
+        }
+    }
+    return r;
 }
 
 qreal MarkdownEditor::gapBetween(const Block &a, const RenderedBlock &ra, const Block &b, const RenderedBlock &rb,
@@ -505,62 +521,363 @@ qreal MarkdownEditor::gapBetween(const Block &a, const RenderedBlock &ra, const 
 
 qreal MarkdownEditor::gapBefore(int index) const
 {
+    // As gapBetween(), from the margins kept for blocks that are not laid out.
     if (index <= 0)
         return 0;
-    const RenderedBlock *a = m_renders.value(m_blocks[index - 1].revision).render.get();
-    const RenderedBlock *b = m_renders.value(m_blocks[index].revision).render.get();
-    if (!a || !b)
+    const Geometry &a = m_geometry[index - 1];
+    const Geometry &b = m_geometry[index];
+    if (a.kind == BlockKind::ListItem && b.kind == BlockKind::ListItem && a.blankAfter == 0)
+        return std::round(8 * m_zoom);
+    return std::max(a.marginBottom, b.marginTop);
+}
+
+void MarkdownEditor::renumberLists(int from, int to)
+{
+    // As numberLists(), over the lists that the blocks in [from, to) belong to
+    // or join: numbering starts again after any block that is not a list item.
+    int start = from;
+    while (start > 0 && m_blocks[start - 1].kind == BlockKind::ListItem)
+        --start;
+    struct Level {
+        int indent;
+        int number;
+        bool ordered;
+    };
+    QList<Level> stack;
+    for (int i = start; i < m_blocks.size(); ++i) {
+        Geometry &geometry = m_geometry[i];
+        if (m_blocks[i].kind != BlockKind::ListItem) {
+            if (i >= to)
+                break;
+            stack.clear();
+            geometry.listNumber = 1;
+            geometry.listDepth = 0;
+            continue;
+        }
+        const ListInfo info = listInfo(m_blocks[i].text);
+        while (!stack.isEmpty() && stack.last().indent > info.indent)
+            stack.removeLast();
+        if (!stack.isEmpty() && stack.last().indent == info.indent && stack.last().ordered == info.ordered)
+            ++stack.last().number;
+        else if (!stack.isEmpty() && stack.last().indent == info.indent)
+            stack.last() = {info.indent, info.number, info.ordered}; // another kind of list starts
+        else
+            stack.append({info.indent, info.number, info.ordered});
+        geometry.listNumber = stack.last().number;
+        const int depth = int(stack.size()) - 1;
+        // Deeper items are narrower, so their height is no longer known.
+        if (geometry.listDepth != depth)
+            geometry.measured = false;
+        geometry.listDepth = depth;
+    }
+}
+
+void MarkdownEditor::syncGeometry()
+{
+    const int count = int(m_blocks.size());
+    const int oldCount = int(m_geometry.size());
+    const LayoutKey key{columnWidth(), m_zoom, m_fontGeneration};
+    const bool metricsChanged = key != m_layoutKey;
+    if (metricsChanged) {
+        m_layoutKey = key;
+        m_estimator = HeightEstimator(m_theme, key.width, m_zoom);
+    }
+
+    // Edits change a stretch of blocks and leave the rest with their revisions:
+    // the stretch is found by comparing from both ends, and only it is looked at.
+    const auto same = [&](int g, int b) {
+        const Geometry &geometry = m_geometry[g];
+        const Block &block = m_blocks[b];
+        return geometry.revision == block.revision && geometry.kind == block.kind
+            && geometry.blankAfter == block.blankAfter;
+    };
+    int prefix = 0;
+    while (prefix < count && prefix < oldCount && same(prefix, prefix))
+        ++prefix;
+    int suffix = 0;
+    while (suffix < count - prefix && suffix < oldCount - prefix && same(oldCount - 1 - suffix, count - 1 - suffix))
+        ++suffix;
+    const int changedEnd = count - suffix;
+    const bool structureChanged = prefix < count || prefix < oldCount;
+
+    if (structureChanged) {
+        bool references = false;
+        bool headings = false;
+        int tocDelta = 0;
+        // Blocks that only moved (by an undo, say) keep what was known of them.
+        QHash<quint64, int> moved;
+        for (int g = prefix; g < oldCount - suffix; ++g) {
+            const Geometry &geometry = m_geometry[g];
+            references = references || geometry.definesReference;
+            headings = headings || geometry.kind == BlockKind::Heading;
+            tocDelta -= geometry.toc ? 1 : 0;
+            if (changedEnd > prefix)
+                moved.insert(geometry.revision, g);
+        }
+        QList<Geometry> middle;
+        middle.reserve(changedEnd - prefix);
+        for (int i = prefix; i < changedEnd; ++i) {
+            const Block &block = m_blocks[i];
+            Geometry geometry;
+            const auto found = moved.constFind(block.revision);
+            if (found != moved.constEnd() && m_geometry[*found].kind == block.kind) {
+                geometry = m_geometry[*found];
+            } else {
+                geometry.revision = block.revision;
+                geometry.kind = block.kind;
+                geometry.toc = isTableOfContents(block);
+                geometry.definesReference =
+                    block.kind == BlockKind::Paragraph && block.text.contains(QLatin1String("]:"));
+            }
+            geometry.blankAfter = block.blankAfter;
+            references = references || geometry.definesReference;
+            headings = headings || geometry.kind == BlockKind::Heading;
+            tocDelta += geometry.toc ? 1 : 0;
+            middle.append(geometry);
+        }
+        if (count == oldCount) {
+            std::copy(middle.cbegin(), middle.cend(), m_geometry.begin() + prefix);
+        } else {
+            QList<Geometry> next;
+            next.reserve(count);
+            next.append(m_geometry.constBegin(), m_geometry.constBegin() + prefix);
+            next.append(middle);
+            next.append(m_geometry.constEnd() - suffix, m_geometry.constEnd());
+            m_geometry = std::move(next);
+        }
+        m_ysValid = std::min(m_ysValid, prefix);
+
+        if (references)
+            collectReferences();
+        renumberLists(prefix, changedEnd);
+        // "[TOC]" paragraphs show the headings, so they follow them.
+        m_tocCount += tocDelta;
+        if (m_tocCount <= 0) {
+            m_tocCount = 0;
+            m_toc.clear();
+        } else if (headings || tocDelta != 0) {
+            QList<TocEntry> toc;
+            for (const Heading &heading : headingsOf(m_blocks))
+                toc.append({heading.level, heading.title});
+            if (toc != m_toc) {
+                m_toc = toc;
+                for (Geometry &geometry : m_geometry) {
+                    if (geometry.toc)
+                        geometry.measured = false;
+                }
+            }
+        }
+    }
+
+    // A new theme, base folder or set of link references changes every layout,
+    // though hardly its height: the heights stay, as guesses.
+    if (m_themeGeneration != m_geometryTheme || m_imageGeneration != m_geometryImages) {
+        const bool all = m_themeGeneration != m_geometryTheme;
+        for (Geometry &geometry : m_geometry) {
+            if (all || geometry.hasImages)
+                geometry.measured = false;
+        }
+        m_geometryTheme = m_themeGeneration;
+        m_geometryImages = m_imageGeneration;
+    }
+    const int from = metricsChanged ? 0 : prefix;
+    const int to = metricsChanged ? count : changedEnd;
+    for (int i = from; i < to; ++i) {
+        Geometry &geometry = m_geometry[i];
+        if (!metricsChanged && geometry.height >= 0)
+            continue;
+        const BlockMargins margins = blockMargins(m_blocks[i], m_theme, m_zoom);
+        geometry.marginTop = margins.top;
+        geometry.marginBottom = margins.bottom;
+        geometry.height = m_estimator.estimate(m_blocks[i], geometry.listDepth, int(m_toc.size()));
+        geometry.measured = false;
+    }
+    if (metricsChanged)
+        m_ysValid = 0;
+
+    if (structureChanged) {
+        // An edit keeps the scroll position, as before.
+        captureAnchor();
+    } else {
+        m_viewAnchor.block = std::clamp(m_viewAnchor.block, 0, std::max(0, count - 1));
+    }
+}
+
+void MarkdownEditor::ensureYs() const
+{
+    const int count = int(m_blocks.size());
+    if (m_ys.size() != count) {
+        m_ys.resize(count);
+        m_ysValid = std::min(m_ysValid, count);
+    }
+    if (m_ysValid >= count && count > 0)
+        return;
+    int i = std::max(0, m_ysValid);
+    qreal y = i == 0 ? std::round((m_theme.padding + 20) * m_zoom) : m_ys[i - 1] + m_geometry[i - 1].height;
+    for (; i < count; ++i) {
+        y += gapBefore(i);
+        m_ys[i] = y;
+        y += m_geometry[i].height;
+    }
+    m_contentHeight = y + std::round(100 * m_zoom);
+    m_ysValid = count;
+}
+
+qreal MarkdownEditor::blockY(int index) const
+{
+    ensureYs();
+    return m_ys.value(index);
+}
+
+int MarkdownEditor::anchorIndexAt(qreal contentY) const
+{
+    ensureYs();
+    if (m_ys.isEmpty())
         return 0;
-    return gapBetween(m_blocks[index - 1], *a, m_blocks[index], *b, m_zoom);
+    const auto it = std::upper_bound(m_ys.cbegin(), m_ys.cend(), contentY);
+    int index = std::max(0, int(it - m_ys.cbegin()) - 1);
+    // Below the block, in the gap above the next: that is the next one's.
+    if (index + 1 < m_ys.size() && contentY >= m_ys[index] + m_geometry[index].height)
+        ++index;
+    return index;
+}
+
+void MarkdownEditor::captureAnchor()
+{
+    if (m_blocks.isEmpty())
+        return;
+    const qreal value = verticalScrollBar()->value();
+    const int index = anchorIndexAt(value);
+    m_viewAnchor = {index, value - blockY(index)};
+}
+
+void MarkdownEditor::applyAnchor()
+{
+    if (m_blocks.isEmpty())
+        return;
+    ensureYs();
+    m_heightsChanged = false;
+    QScrollBar *bar = verticalScrollBar();
+    const int extra = m_typewriter ? viewport()->height() / 2 : 0;
+    const int anchor = std::clamp(m_viewAnchor.block, 0, int(m_blocks.size()) - 1);
+    const int value = qRound(m_ys[anchor] + m_viewAnchor.offset);
+    m_settingScroll = true;
+    bar->setRange(0, std::max(0, int(std::ceil(m_contentHeight)) - viewport()->height() + extra));
+    bar->setPageStep(viewport()->height());
+    bar->setValue(value);
+    m_settingScroll = false;
+    // At either end of the range the view cannot follow the anchor: the anchor follows the view.
+    if (bar->value() != value)
+        captureAnchor();
+    viewport()->update();
+}
+
+void MarkdownEditor::layoutViewport()
+{
+    if (m_blocks.isEmpty())
+        return;
+    const qreal height = viewport()->height();
+    // Measuring can bring blocks on screen (when guesses were too tall), so
+    // it goes on until what is on screen and a screen around it is measured.
+    for (int round = 0; round < 6; ++round) {
+        ++m_batch;
+        bool changed = false;
+        // The anchor first: the other blocks are kept still relative to it.
+        m_viewAnchor.block = std::clamp(m_viewAnchor.block, 0, int(m_blocks.size()) - 1);
+        m_heightsChanged = false;
+        render(m_viewAnchor.block);
+        changed = m_heightsChanged;
+        ensureYs();
+        const qreal top = m_ys[m_viewAnchor.block] + m_viewAnchor.offset;
+        for (int i = anchorIndexAt(top - height); i < m_blocks.size(); ++i) {
+            // Positions from before this round; close enough to tell what is near.
+            if (m_ys[i] - gapBefore(i) > top + 2 * height)
+                break;
+            render(i);
+        }
+        changed = changed || m_heightsChanged;
+        --m_batch;
+        applyAnchor();
+        if (!changed)
+            break;
+    }
+    if (m_renders.size() > 300 && !m_trimTimer.isActive())
+        m_trimTimer.start(0, this);
+}
+
+void MarkdownEditor::measureAround(int block)
+{
+    if (block < 0 || block >= m_blocks.size())
+        return;
+    const qreal height = viewport()->height();
+    ++m_batch;
+    qreal room = 0;
+    for (int i = block; i >= 0 && room < height; --i) {
+        if (!m_geometry[i].measured)
+            render(i);
+        room += m_geometry[i].height + gapBefore(i);
+    }
+    room = 0;
+    for (int i = block + 1; i < m_blocks.size() && room < height; ++i) {
+        if (!m_geometry[i].measured)
+            render(i);
+        room += m_geometry[i].height + gapBefore(i);
+    }
+    --m_batch;
+    applyAnchor();
+}
+
+void MarkdownEditor::trimRenders()
+{
+    // Each laid-out block holds a QTextDocument: keep those used last, which
+    // are the ones on screen and near it, and the caret's.
+    constexpr qsizetype Keep = 200;
+    if (m_renders.size() <= Keep)
+        return;
+    QList<quint64> uses;
+    uses.reserve(m_renders.size());
+    for (const Slot &slot : std::as_const(m_renders))
+        uses.append(slot.lastUse);
+    std::nth_element(uses.begin(), uses.end() - Keep, uses.end());
+    const quint64 oldest = *(uses.end() - Keep);
+    const quint64 caret = m_blocks.value(m_caret.block).revision;
+    for (auto it = m_renders.begin(); it != m_renders.end();) {
+        if (it->lastUse < oldest && it.key() != caret)
+            it = m_renders.erase(it);
+        else
+            ++it;
+    }
 }
 
 void MarkdownEditor::relayout()
 {
-    computeListNumbers();
-    // "[TOC]" paragraphs show the headings, so they follow them.
-    bool hasToc = false;
-    for (const Block &block : std::as_const(m_blocks))
-        hasToc = hasToc || isTableOfContents(block);
-    m_toc.clear();
-    if (hasToc) {
-        for (const Heading &heading : headingsOf(m_blocks))
-            m_toc.append({heading.level, heading.title});
+    syncGeometry();
+    if (m_blocks.isEmpty())
+        return;
+    // The block the caret left showed its syntax; off screen, its height is no longer known.
+    const quint64 caretRevision = m_blocks[m_caret.block].revision;
+    if (caretRevision != m_caretRevision) {
+        if (m_caretIndex < m_geometry.size() && m_geometry[m_caretIndex].revision == m_caretRevision)
+            m_geometry[m_caretIndex].measured = false;
+        m_caretRevision = caretRevision;
     }
-    QHash<quint64, Slot> kept;
-    kept.reserve(m_blocks.size());
-    for (const Block &block : std::as_const(m_blocks)) {
-        const auto found = m_renders.constFind(block.revision);
-        if (found != m_renders.constEnd())
-            kept.insert(block.revision, *found);
-    }
-    m_renders = std::move(kept);
-
-    m_ys.resize(m_blocks.size());
-    qreal y = std::round((m_theme.padding + 20) * m_zoom);
-    for (int i = 0; i < m_blocks.size(); ++i) {
-        ensureRendered(i);
-        y += gapBefore(i);
-        m_ys[i] = y;
-        y += m_renders[m_blocks[i].revision].render->height;
-    }
-    m_contentHeight = y + std::round(100 * m_zoom);
-    QScrollBar *bar = verticalScrollBar();
-    const int extra = m_typewriter ? viewport()->height() / 2 : 0;
-    bar->setRange(0, std::max(0, int(std::ceil(m_contentHeight)) - viewport()->height() + extra));
-    bar->setPageStep(viewport()->height());
-    viewport()->update();
+    m_caretIndex = m_caret.block;
+    ++m_batch;
+    render(m_caret.block);
+    --m_batch;
+    layoutViewport();
 }
 
 int MarkdownEditor::blockAtY(qreal contentY) const
 {
+    ensureYs();
     if (m_ys.isEmpty())
         return 0;
     const auto it = std::upper_bound(m_ys.cbegin(), m_ys.cend(), contentY);
     int index = std::max(0, int(it - m_ys.cbegin()) - 1);
     // In the gap after a block, the nearer block wins.
     if (index + 1 < m_ys.size()) {
-        const RenderedBlock *current = m_renders.value(m_blocks[index].revision).render.get();
-        const qreal bottom = m_ys[index] + (current ? current->height : 0);
+        const qreal bottom = m_ys[index] + m_geometry[index].height;
         if (contentY > bottom && contentY - bottom > m_ys[index + 1] - contentY)
             ++index;
     }
@@ -572,21 +889,24 @@ Pos MarkdownEditor::positionAt(const QPoint &viewportPoint)
     const qreal contentY = viewportPoint.y() + verticalScrollBar()->value();
     const int index = blockAtY(contentY);
     RenderedBlock *r = render(index);
-    const QPointF local(viewportPoint.x() - columnLeft(), contentY - m_ys[index]);
+    const QPointF local(viewportPoint.x() - columnLeft(), contentY - blockY(index));
     return clamp({index, r->hitTest(local)});
 }
 
 QRectF MarkdownEditor::caretRectInViewport() const
 {
     const auto found = m_renders.constFind(m_blocks.value(m_caret.block).revision);
-    if (found == m_renders.constEnd() || !found->render || m_caret.block >= m_ys.size())
+    if (found == m_renders.constEnd() || !found->render || m_caret.block >= m_geometry.size())
         return {};
     const QRectF rect = found->render->caretRect(m_caret.offset, m_preedit.isEmpty() ? 0 : m_preeditCursor);
-    return rect.translated(columnLeft(), m_ys[m_caret.block] - verticalScrollBar()->value());
+    return rect.translated(columnLeft(), blockY(m_caret.block) - verticalScrollBar()->value());
 }
 
 void MarkdownEditor::ensureCaretVisible()
 {
+    // What will be on screen around the caret is measured first, so that
+    // nothing moves once the view is there.
+    measureAround(m_caret.block);
     const QRectF rect = caretRectInViewport();
     if (rect.isNull())
         return;
@@ -792,7 +1112,6 @@ void MarkdownEditor::restore(const Snapshot &state)
     m_anchor = clamp(state.anchor);
     m_revision = state.revision;
     m_preferredX = -1;
-    collectReferences();
     relayout();
     ensureCaretVisible();
     emit contentChanged();
@@ -831,7 +1150,6 @@ void MarkdownEditor::endEdit()
     m_anchor = clamp(m_anchor);
     m_lastEditCaret = m_caret;
     m_preferredX = -1;
-    collectReferences();
     relayout();
     ensureCaretVisible();
     m_caretVisible = true;
@@ -2302,7 +2620,7 @@ QString MarkdownEditor::linkAt(const QPoint &viewportPoint)
 {
     const qreal contentY = viewportPoint.y() + verticalScrollBar()->value();
     const int index = blockAtY(contentY);
-    return render(index)->anchorAt(QPointF(viewportPoint.x() - columnLeft(), contentY - m_ys.value(index)));
+    return render(index)->anchorAt(QPointF(viewportPoint.x() - columnLeft(), contentY - blockY(index)));
 }
 
 int MarkdownEditor::selectionWordCount() const
@@ -2977,8 +3295,12 @@ void MarkdownEditor::paintEvent(QPaintEvent *event)
     const int scroll = verticalScrollBar()->value();
     const qreal left = columnLeft();
     const QRect clip = event->rect();
+    // What is on screen was laid out before (layoutViewport()); should a height
+    // still change here, the view is put right after painting.
+    ++m_batch;
+    m_heightsChanged = false;
     for (int i = blockAtY(clip.top() + scroll - 50); i < m_blocks.size(); ++i) {
-        const qreal y = m_ys.value(i) - scroll;
+        const qreal y = blockY(i) - scroll;
         if (y > clip.bottom())
             break;
         const RenderedBlock *r = render(i);
@@ -2986,10 +3308,18 @@ void MarkdownEditor::paintEvent(QPaintEvent *event)
             continue;
         paintBlock(painter, i, QPointF(left, y), clip);
     }
+    --m_batch;
+    if (m_heightsChanged)
+        applyAnchor();
 }
 
 void MarkdownEditor::scrollContentsBy(int, int)
 {
+    // Scrolled by the user (or by the editor, to show the caret): lay out what came into view.
+    if (!m_settingScroll) {
+        captureAnchor();
+        layoutViewport();
+    }
     viewport()->update();
     if (QInputMethod *im = QGuiApplication::inputMethod(); im && hasFocus())
         im->update(Qt::ImCursorRectangle);
@@ -3211,7 +3541,7 @@ void MarkdownEditor::mousePressEvent(QMouseEvent *event)
     const qreal contentY = point.y() + verticalScrollBar()->value();
     const int index = blockAtY(contentY);
     RenderedBlock *r = render(index);
-    const QPointF local(point.x() - columnLeft(), contentY - m_ys[index]);
+    const QPointF local(point.x() - columnLeft(), contentY - blockY(index));
 
     if (event->button() == Qt::LeftButton) {
         for (const Decoration &decoration : r->decorations) {
@@ -3305,7 +3635,7 @@ void MarkdownEditor::mouseMoveEvent(QMouseEvent *event)
     const qreal contentY = point.y() + verticalScrollBar()->value();
     const int index = blockAtY(contentY);
     RenderedBlock *r = render(index);
-    const QPointF local(point.x() - columnLeft(), contentY - m_ys.value(index));
+    const QPointF local(point.x() - columnLeft(), contentY - blockY(index));
     bool hand = false;
     for (const Decoration &decoration : r->decorations) {
         if (decoration.type == Decoration::Checkbox && decoration.rect.adjusted(-4, -4, 4, 4).contains(local))
@@ -3359,6 +3689,11 @@ void MarkdownEditor::focusOutEvent(QFocusEvent *event)
 
 void MarkdownEditor::timerEvent(QTimerEvent *event)
 {
+    if (event->timerId() == m_trimTimer.timerId()) {
+        m_trimTimer.stop();
+        trimRenders();
+        return;
+    }
     if (event->timerId() == m_blink.timerId()) {
         m_caretVisible = !m_caretVisible;
         const QRectF caret = caretRectInViewport();
