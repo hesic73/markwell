@@ -125,23 +125,32 @@ public:
 
     void draw(QPainter *painter, const QPointF &origin, qreal scale) const override
     {
-        draw(painter, origin, m_pixelSize * scale, m_color, -1);
+        draw(painter, origin, m_pixelSize * scale, m_color, -1, QColor());
     }
 
-    void draw(QPainter *painter, const QPointF &origin, qreal pxPerEm, const QColor &color,
-              qreal tagRight) const override
+    void draw(QPainter *painter, const QPointF &origin, qreal pxPerEm, const QColor &color, qreal tagRight,
+              const QColor &errorColor) const override
     {
         if (!painter || pxPerEm <= 0)
             return;
-        m_renderer->drawFormula(*painter, *m_formula, origin, pxPerEm, color, tagRight);
+        m_renderer->drawFormula(*painter, *m_formula, origin, pxPerEm, color, tagRight, errorColor);
     }
 
-    QString toSvg(qreal pxPerEm, const QColor &color, qreal padding, bool drawTags) const override
+    QString toSvg(qreal pxPerEm, const QColor &color, qreal padding, bool drawTags,
+                  const QColor &errorColor) const override
     {
         otmath::SvgOptions opt;
         opt.pixelsPerEm = pxPerEm;
         opt.padding = padding;
         opt.drawTags = drawTags;
+        if (errorColor.isValid()) {
+            opt.errorColor = otmath::Color{
+                static_cast<uint8_t>(errorColor.red()),
+                static_cast<uint8_t>(errorColor.green()),
+                static_cast<uint8_t>(errorColor.blue()),
+                static_cast<uint8_t>(errorColor.alpha()),
+            };
+        }
         const otmath::Color target{
             static_cast<uint8_t>(color.red()),
             static_cast<uint8_t>(color.green()),

@@ -16,7 +16,8 @@ constexpr int MathSourceProperty = QTextFormat::UserProperty + 20;
 /// source is empty or cannot be laid out. If `hasErrors` is non-null, it is set
 /// to whether the formula reported parse/layout errors.
 bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const QTextCharFormat &textFormat,
-                qreal maxWidth = 0, qreal sizeFactor = 0, bool fullWidth = false, bool *hasErrors = nullptr);
+                qreal maxWidth = 0, qreal sizeFactor = 0, bool fullWidth = false, bool *hasErrors = nullptr,
+                const QColor &errorColor = QColor());
 
 /// Whether the LaTeX typesets without errors.
 bool mathTypesets(const QString &latex, bool display, qreal pixelSize);

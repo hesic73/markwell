@@ -26,7 +26,7 @@ QString mathSvg(const QString &latex, bool display, const EditorTheme &theme, in
     if (!formula || formula->hasFatalError())
         return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
     constexpr qreal padding = 0.1;
-    QString svg = formula->toSvg(size, theme.text, padding, true);
+    QString svg = formula->toSvg(size, theme.text, padding, true, theme.error);
     if (svg.isEmpty())
         return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
     // Scope glyph <defs> IDs per formula so multiple SVGs in one HTML page never collide.

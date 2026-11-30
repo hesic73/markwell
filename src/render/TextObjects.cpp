@@ -24,6 +24,7 @@ constexpr int MathSizeProperty = QTextFormat::UserProperty + 22;
 constexpr int MathColorProperty = QTextFormat::UserProperty + 23;
 constexpr int MathScaleProperty = QTextFormat::UserProperty + 24;
 constexpr int MathColumnWidthProperty = QTextFormat::UserProperty + 25;
+constexpr int MathErrorColorProperty = QTextFormat::UserProperty + 26;
 
 /// Minimum horizontal gap (in em) between a display formula and its right-aligned \tag.
 constexpr qreal TagGapEm = 1.0;
@@ -71,6 +72,7 @@ public:
             return;
         const qreal pxPerEm = format.doubleProperty(MathSizeProperty) * format.doubleProperty(MathScaleProperty);
         const QColor color = format.colorProperty(MathColorProperty);
+        const QColor errorColor = format.colorProperty(MathErrorColorProperty);
         const qreal ascent = (formula->hasTags() ? formula->tagAscent() : formula->ascent()) * pxPerEm;
         qreal baseline = rect.top() + ascent;
         const QTextBlock block = document->findBlock(position);
@@ -89,9 +91,9 @@ public:
             const qreal maxFx = rect.width() - tagW - gap - fw;
             if (fx > maxFx)
                 fx = std::max<qreal>(0.0, maxFx);
-            formula->draw(painter, QPointF(rect.left() + fx, baseline), pxPerEm, color, rect.right());
+            formula->draw(painter, QPointF(rect.left() + fx, baseline), pxPerEm, color, rect.right(), errorColor);
         } else {
-            formula->draw(painter, QPointF(rect.left(), baseline), pxPerEm, color, -1);
+            formula->draw(painter, QPointF(rect.left(), baseline), pxPerEm, color, -1, errorColor);
         }
     }
 };
@@ -140,7 +142,7 @@ bool mathTypesets(const QString &latex, bool display, qreal pixelSize)
 }
 
 bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const QTextCharFormat &textFormat,
-                qreal maxWidth, qreal sizeFactor, bool fullWidth, bool *hasErrors)
+                qreal maxWidth, qreal sizeFactor, bool fullWidth, bool *hasErrors, const QColor &errorColor)
 {
     const QFont font = textFormat.font();
     const int pixels = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
@@ -175,6 +177,8 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
     format.setProperty(MathColorProperty, color);
     format.setProperty(MathScaleProperty, scale);
     format.setProperty(MathColumnWidthProperty, (fullWidth && tagged && maxWidth > 0) ? maxWidth : 0.0);
+    if (errorColor.isValid())
+        format.setProperty(MathErrorColorProperty, errorColor);
     format.setBackground(Qt::NoBrush);
     cursor.insertText(QString(QChar::ObjectReplacementCharacter), format);
     return true;

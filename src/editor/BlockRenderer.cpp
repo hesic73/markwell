@@ -178,7 +178,7 @@ private:
             m_editBlock = QTextCursor(m_out.doc.get());
             m_editBlock.beginEditBlock();
         }
-        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor, fullWidth, hasErrors);
+        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor, fullWidth, hasErrors, m_theme.error);
     }
 
     void addRun(int docPos, int docLength, int source, int sourceLength, bool atomic)

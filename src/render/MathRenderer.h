@@ -41,12 +41,15 @@ public:
 
     /// Draws with the baseline starting at `origin` using explicit `pxPerEm` and `color`.
     /// Tags are right-aligned to `tagRight` (in painter coordinates) when `tagRight >= 0`,
-    /// or placed 1em after the formula otherwise.
+    /// or placed 1em after the formula otherwise. When `errorColor` is valid, error items
+    /// are painted in that colour without re-typesetting.
     virtual void draw(QPainter *painter, const QPointF &origin, qreal pxPerEm, const QColor &color,
-                      qreal tagRight = -1) const = 0;
+                      qreal tagRight = -1, const QColor &errorColor = QColor()) const = 0;
 
     /// Renders the formula to a standalone SVG string using ot-math's outline writer.
-    virtual QString toSvg(qreal pxPerEm, const QColor &color, qreal padding = 0.1, bool drawTags = true) const = 0;
+    /// When `errorColor` is valid, error items use that colour instead of the default red.
+    virtual QString toSvg(qreal pxPerEm, const QColor &color, qreal padding = 0.1, bool drawTags = true,
+                          const QColor &errorColor = QColor()) const = 0;
 };
 
 /// Typesets LaTeX math via ot-math. Layout is size- and colour-independent and
