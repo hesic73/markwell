@@ -5,6 +5,7 @@
 #include "Icons.h"
 #include "ImageStore.h"
 #include "MarkdownEditor.h"
+#include "Settings.h"
 #include "SourceEditor.h"
 
 #include <QAction>
@@ -31,7 +32,6 @@
 #include <QPrinter>
 #include <QSaveFile>
 #include <QScreen>
-#include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardPaths>
@@ -80,9 +80,9 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    QSettings settings;
-    m_theme = EditorTheme::byName(settings.value(QStringLiteral("theme"), QStringLiteral("Github")).toString());
-    m_zoom = settings.value(QStringLiteral("zoom"), 1.0).toDouble();
+    Settings &settings = Settings::instance();
+    m_theme = effectiveTheme();
+    m_zoom = settings.real(pref::Zoom);
 
     m_editor = new MarkdownEditor;
     m_editor->setTheme(m_theme);
@@ -130,7 +130,10 @@ MainWindow::MainWindow(QWidget *parent)
             m_autosaveTimer.start();
     });
     connect(m_editor, &MarkdownEditor::linkActivated, this, &MainWindow::openLink);
-    connect(m_editor, &MarkdownEditor::zoomRequested, this, &MainWindow::zoom);
+    connect(m_editor, &MarkdownEditor::zoomRequested, this, [this](int steps) {
+        if (Settings::instance().flag(pref::WheelZoom))
+            zoom(steps);
+    });
     connect(m_editor, &MarkdownEditor::openFileRequested, this, [this](const QString &path) {
         if (!m_editor->isModified() && m_path.isEmpty() && m_editor->markdown().trimmed().isEmpty())
             openFile(path);
@@ -187,14 +190,17 @@ MainWindow::MainWindow(QWidget *parent)
         });
     });
 
-    applyChrome();
-    const bool sidebar = settings.value(QStringLiteral("sidebar"), true).toBool();
-    setSidebarVisible(sidebar);
-    setOutlineShown(settings.value(QStringLiteral("sidebarOutline"), true).toBool());
-    const QString folder = settings.value(QStringLiteral("folder")).toString();
+    connect(&settings, &Settings::changed, this, &MainWindow::applySetting);
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { updateTheme(); });
+    updateTheme();
+    applySetting(QString::fromLatin1(pref::StatusBar));
+    applySetting(QString::fromLatin1(pref::CollapsibleOutline));
+    setSidebarVisible(settings.flag(pref::Sidebar));
+    setOutlineShown(settings.flag(pref::SidebarOutline));
+    const QString folder = settings.text(pref::Folder);
     if (!folder.isEmpty() && QFileInfo(folder).isDir())
         openFolderPath(folder);
-    if (!restoreGeometry(settings.value(QStringLiteral("geometry")).toByteArray())) {
+    if (!restoreGeometry(settings.value(pref::Geometry).toByteArray())) {
         const QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
         resize(std::min(1280, screen.width() * 4 / 5), std::min(860, screen.height() * 4 / 5));
     }
@@ -252,9 +258,9 @@ void MainWindow::buildMenus()
     action(file, tr("Save &As..."), QKeySequence(tr("Ctrl+Shift+S")), [this] { saveAs(); });
     m_autosaveAction = file->addAction(tr("A&uto Save"));
     m_autosaveAction->setCheckable(true);
-    m_autosaveAction->setChecked(QSettings().value(QStringLiteral("autosave"), false).toBool());
+    m_autosaveAction->setChecked(Settings::instance().flag(pref::AutoSave));
     connect(m_autosaveAction, &QAction::toggled, this,
-            [](bool on) { QSettings().setValue(QStringLiteral("autosave"), on); });
+            [](bool on) { Settings::instance().setValue(pref::AutoSave, on); });
     action(file, tr("Re&load from Disk"), {}, [this] { reloadFromDisk(); });
     action(file, tr("Reveal in File &Manager"), {}, [this] {
         if (!m_path.isEmpty())
@@ -458,9 +464,10 @@ void MainWindow::buildMenus()
         m_editor->setTypewriterMode(m_typewriterAction->isChecked());
     });
     m_typewriterAction->setCheckable(true);
-    m_statusAction = action(view, tr("Show Status &Bar"), {}, [this] { m_footer->setVisible(m_statusAction->isChecked()); });
+    m_statusAction = action(view, tr("Show Status &Bar"), {}, [this] {
+        Settings::instance().setValue(pref::StatusBar, m_statusAction->isChecked());
+    });
     m_statusAction->setCheckable(true);
-    m_statusAction->setChecked(true);
     view->addSeparator();
     action(view, tr("&Actual Size"), QKeySequence(tr("Ctrl+Shift+0")), [this] { setZoom(1.0); });
     action(view, tr("Zoom &In"), QKeySequence(tr("Ctrl+Shift+=")), [this] { zoom(1); })
@@ -730,7 +737,7 @@ void MainWindow::setSidebarVisible(bool visible)
     m_sidebar->setVisible(visible);
     m_sidebarAction->setChecked(visible);
     m_sidebarButton->setText(visible ? QStringLiteral("‹") : QStringLiteral("›"));
-    QSettings().setValue(QStringLiteral("sidebar"), visible);
+    Settings::instance().setValue(pref::Sidebar, visible);
 }
 
 void MainWindow::setOutlineShown(bool outline)
@@ -740,7 +747,7 @@ void MainWindow::setOutlineShown(bool outline)
     m_filesTab->setChecked(!outline);
     m_outlineAction->setChecked(outline);
     m_filesAction->setChecked(!outline);
-    QSettings().setValue(QStringLiteral("sidebarOutline"), outline);
+    Settings::instance().setValue(pref::SidebarOutline, outline);
 }
 
 void MainWindow::updateOutline()
@@ -782,13 +789,56 @@ void MainWindow::updateCounts()
 
 void MainWindow::setTheme(const QString &name)
 {
-    m_theme = EditorTheme::byName(name);
+    // While the system is dark and a separate theme is kept for it, the menu chooses that one.
+    Settings::instance().setValue(usesDarkTheme() ? pref::DarkTheme : pref::Theme, name);
+}
+
+bool MainWindow::usesDarkTheme()
+{
+    return Settings::instance().flag(pref::SeparateDarkTheme)
+        && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+}
+
+EditorTheme MainWindow::effectiveTheme()
+{
+    const Settings &settings = Settings::instance();
+    EditorTheme theme = EditorTheme::byName(settings.text(usesDarkTheme() ? pref::DarkTheme : pref::Theme));
+    if (!settings.flag(pref::FontSizeAuto))
+        theme.fontSize = std::clamp(settings.number(pref::FontSize), 8, 48);
+    return theme;
+}
+
+void MainWindow::updateTheme()
+{
+    m_theme = effectiveTheme();
     m_editor->setTheme(m_theme);
     m_source->setTheme(m_theme);
-    QSettings().setValue(QStringLiteral("theme"), m_theme.name);
     for (QAction *a : m_themeGroup->actions())
         a->setChecked(a->text() == m_theme.name);
     applyChrome();
+}
+
+void MainWindow::applySetting(const QString &key)
+{
+    using namespace pref;
+    const Settings &settings = Settings::instance();
+    const auto is = [&key](const char *name) { return key == QLatin1StringView(name); };
+    if (is(Theme) || is(DarkTheme) || is(SeparateDarkTheme) || is(FontSizeAuto) || is(FontSize)) {
+        updateTheme();
+    } else if (is(StatusBar)) {
+        m_footer->setVisible(settings.flag(StatusBar));
+        m_statusAction->setChecked(settings.flag(StatusBar));
+    } else if (is(AutoSave)) {
+        const QSignalBlocker blocker(m_autosaveAction);
+        m_autosaveAction->setChecked(settings.flag(AutoSave));
+    } else if (is(Recent) || is(RecordRecent)) {
+        rebuildRecent();
+    } else if (is(CollapsibleOutline)) {
+        // Typora's outline is flat unless asked to fold.
+        m_outline->setRootIsDecorated(settings.flag(CollapsibleOutline));
+        m_outline->setItemsExpandable(settings.flag(CollapsibleOutline));
+        m_outline->expandAll();
+    }
 }
 
 void MainWindow::applyChrome()
@@ -928,7 +978,7 @@ void MainWindow::openFolderPath(const QString &path)
     m_folderLabel->setToolTip(QDir::toNativeSeparators(path));
     if (!m_path.isEmpty())
         m_files->setCurrentIndex(m_fileModel->index(m_path));
-    QSettings().setValue(QStringLiteral("folder"), path);
+    Settings::instance().setValue(pref::Folder, path);
 }
 
 void MainWindow::newFile()
@@ -1078,14 +1128,15 @@ void MainWindow::reloadFromDisk()
 
 void MainWindow::addRecent(const QString &path)
 {
-    QSettings settings;
-    QStringList recent = settings.value(QStringLiteral("recent")).toStringList();
+    Settings &settings = Settings::instance();
+    if (!settings.flag(pref::RecordRecent))
+        return;
+    QStringList recent = settings.list(pref::Recent);
     recent.removeAll(path);
     recent.prepend(path);
     while (recent.size() > MaxRecent)
         recent.removeLast();
-    settings.setValue(QStringLiteral("recent"), recent);
-    rebuildRecent();
+    settings.setValue(pref::Recent, recent);
 }
 
 void MainWindow::rebuildRecent()
@@ -1093,7 +1144,7 @@ void MainWindow::rebuildRecent()
     if (!m_recentMenu)
         return;
     m_recentMenu->clear();
-    const QStringList recent = QSettings().value(QStringLiteral("recent")).toStringList();
+    const QStringList recent = Settings::instance().list(pref::Recent);
     for (const QString &path : recent) {
         QAction *a = m_recentMenu->addAction(QDir::toNativeSeparators(path));
         connect(a, &QAction::triggered, this, [this, path] {
@@ -1109,8 +1160,7 @@ void MainWindow::rebuildRecent()
     if (!recent.isEmpty()) {
         m_recentMenu->addSeparator();
         m_recentMenu->addAction(tr("Clear Items"), this, [this] {
-            QSettings().remove(QStringLiteral("recent"));
-            rebuildRecent();
+            Settings::instance().remove(pref::Recent);
         });
     }
     m_recentMenu->setEnabled(!recent.isEmpty());
@@ -1255,7 +1305,7 @@ void MainWindow::setZoom(qreal zoom)
     m_zoom = std::clamp(std::round(zoom * 10) / 10, 0.5, 3.0);
     m_editor->setZoom(m_zoom);
     m_source->setZoom(m_zoom);
-    QSettings().setValue(QStringLiteral("zoom"), m_zoom);
+    Settings::instance().setValue(pref::Zoom, m_zoom);
 }
 
 void MainWindow::openLink(const QString &href)
@@ -1319,7 +1369,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         event->ignore();
         return;
     }
-    QSettings().setValue(QStringLiteral("geometry"), saveGeometry());
+    Settings::instance().setValue(pref::Geometry, saveGeometry());
     event->accept();
 }
 

@@ -70,6 +70,12 @@ private:
 
     // View
     void setTheme(const QString &name);
+    /// The theme to show: the dark-mode one while the system is dark, if one is set.
+    static EditorTheme effectiveTheme();
+    static bool usesDarkTheme();
+    void updateTheme();
+    /// Brings this window in line with a preference that changed.
+    void applySetting(const QString &key);
     void applyChrome();
     void setSidebarVisible(bool visible);
     void setOutlineShown(bool outline);
