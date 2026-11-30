@@ -18,7 +18,13 @@ namespace ot {
 
 namespace {
 
-constexpr int CacheSize = 512;
+/// Formulas are typeset per pixel size, not once and scaled: MicroTeX's layout
+/// is not scale-free (script spaces, delimiter shortfall and explicit pt/px
+/// lengths are absolute), so scaling would shift glyphs and change widths by a
+/// pixel. Typesetting takes some 10-20 us a formula, and only the blocks near
+/// the screen are laid out, so a zoom re-typesets a screenful at most. The
+/// cache holds what scrolling back and forth over a few screens comes back to.
+constexpr int CacheSize = 2048;
 /// Longer sources, and groups nested deeper, are refused: the typesetter
 /// recurses once per level and has no limit of its own.
 constexpr qsizetype MaxSourceLength = 4000;
