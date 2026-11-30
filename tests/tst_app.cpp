@@ -7,6 +7,10 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QToolButton>
+#include <QWidgetAction>
 #include <QListWidget>
 #include <QDir>
 #include <QFile>
@@ -224,7 +228,9 @@ private slots:
     void exportOptions()
     {
         const QList<Block> blocks = blocksFromMarkdown(QStringLiteral("# One\n\ntext\n\n# Two\n\n## Two a\n\n# Three\n"));
-        const QString plain = exportToHtml(blocks, EditorTheme::github(), QStringLiteral("t"), QString(), {false});
+        HtmlOptions unstyled;
+        unstyled.styled = false;
+        const QString plain = exportToHtml(blocks, EditorTheme::github(), QStringLiteral("t"), QString(), unstyled);
         QVERIFY(!plain.contains(QLatin1String("<style")));
         QVERIFY(plain.contains(QLatin1String("<h1 id=\"one\">One</h1>")));
         HtmlOptions options;
@@ -263,6 +269,127 @@ private slots:
         PrintOptions print;
         print.title = QStringLiteral("Doc");
         QCOMPARE(expandPageText(QStringLiteral("${title} ${pageNo}/${pageCount}"), print, 2, 5), QStringLiteral("Doc 2/5"));
+    }
+
+    void contextMenus_data()
+    {
+        QTest::addColumn<QString>("needle");
+        QTest::addColumn<QStringList>("expected");
+        QTest::addColumn<QStringList>("absent");
+        QTest::addColumn<QStringList>("buttons");
+        const QStringList edit{QStringLiteral("cut"), QStringLiteral("copy"), QStringLiteral("paste"), QStringLiteral("delete")};
+        const QStringList inline_{QStringLiteral("bold"), QStringLiteral("italic"), QStringLiteral("code"), QStringLiteral("link")};
+        const QStringList blocks{QStringLiteral("quote"), QStringLiteral("ordered"), QStringLiteral("bullets"), QStringLiteral("task")};
+        QTest::newRow("paragraph") << QStringLiteral("plain words")
+                                   << QStringList{QStringLiteral("Copy / Paste As…"), QStringLiteral("Paragraph"), QStringLiteral("Insert")}
+                                   << QStringList{QStringLiteral("Copy Code Content"), QStringLiteral("Zoom Image")}
+                                   << edit + inline_ + blocks;
+        QTest::newRow("heading") << QStringLiteral("Second")
+                                 << QStringList{QStringLiteral("Heading 2"), QStringLiteral("Insert")}
+                                 << QStringList{QStringLiteral("Paragraph")} << edit + inline_ + blocks;
+        QTest::newRow("code") << QStringLiteral("print")
+                              << QStringList{QStringLiteral("Copy Code Content"), QStringLiteral("Code Fences")}
+                              << QStringList{QStringLiteral("Paragraph")} << edit + blocks;
+        QTest::newRow("math") << QStringLiteral("frac")
+                              << QStringList{QStringLiteral("Edit\tClick"), QStringLiteral("Save Math As…"),
+                                             QStringLiteral("Math Block")}
+                              << QStringList{QStringLiteral("Paragraph")} << edit + inline_;
+        QTest::newRow("list") << QStringLiteral("item one")
+                              << QStringList{QStringLiteral("Paragraph")} << QStringList{}
+                              << edit + inline_ + blocks + QStringList{QStringLiteral("outdent"), QStringLiteral("indent")};
+        QTest::newRow("image") << QStringLiteral("![pic]")
+                               << QStringList{QStringLiteral("Open Image Location…"), QStringLiteral("Copy Image to…"),
+                                              QStringLiteral("Rename or Move Image to…"), QStringLiteral("Zoom Image"),
+                                              QStringLiteral("Switch Image Syntax"), QStringLiteral("Delete Image File"),
+                                              QStringLiteral("Copy Image Content"), QStringLiteral("Save Image As…")}
+                               << QStringList{} << edit + inline_ + blocks;
+        QTest::newRow("table") << QStringLiteral("cell")
+                               << QStringList{QStringLiteral("Table"), QStringLiteral("Insert")}
+                               << QStringList{QStringLiteral("Paragraph")} << edit + inline_ + blocks;
+    }
+
+    void contextMenus()
+    {
+        QFETCH(QString, needle);
+        QFETCH(QStringList, expected);
+        QFETCH(QStringList, absent);
+        QFETCH(QStringList, buttons);
+        QTemporaryDir dir;
+        QImage picture(8, 8, QImage::Format_RGB32);
+        picture.fill(Qt::blue);
+        QVERIFY(picture.save(dir.filePath(QStringLiteral("pic.png"))));
+        const QString path = dir.filePath(QStringLiteral("menus.md"));
+        writeFile(path, QStringLiteral("plain words\n\n## Second\n\n```python\nprint(1)\n```\n\n$$\n\\frac{1}{2}\n$$\n\n"
+                                       "- item one\n- item two\n\n![pic](pic.png)\n\n| a | b |\n|---|---|\n| cell | x |\n"));
+        MainWindow window;
+        window.resize(1000, 800);
+        QVERIFY(window.openFile(path));
+        MarkdownEditor *e = window.editor();
+        int block = -1;
+        for (int i = 0; i < e->blocks().size(); ++i) {
+            if (e->blocks()[i].text.contains(needle))
+                block = i;
+        }
+        QVERIFY(block >= 0);
+        e->setCaret({block, int(e->blocks()[block].text.indexOf(needle)) + 1});
+
+        QStringList texts;
+        QStringList buttonNames;
+        QTimer::singleShot(0, &window, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            for (QAction *action : menu->actions()) {
+                if (auto *widget = qobject_cast<QWidgetAction *>(action)) {
+                    for (QToolButton *button : widget->defaultWidget()->findChildren<QToolButton *>())
+                        buttonNames.append(button->objectName());
+                } else if (!action->isSeparator()) {
+                    texts.append(action->text());
+                }
+            }
+            menu->close();
+        });
+        QContextMenuEvent event(QContextMenuEvent::Keyboard, QPoint(10, 10), e->mapToGlobal(QPoint(10, 10)));
+        QApplication::sendEvent(e, &event);
+        for (const QString &text : expected)
+            QVERIFY2(texts.contains(text), qPrintable(text + QStringLiteral(" not in ") + texts.join(QLatin1String(", "))));
+        for (const QString &text : absent)
+            QVERIFY2(!texts.contains(text), qPrintable(text));
+        QCOMPARE(buttonNames, buttons);
+        // No mnemonics: Typora shows none.
+        for (const QString &text : texts)
+            QVERIFY2(!text.contains(QLatin1Char('&')), qPrintable(text));
+    }
+
+    void contextMenuImageZoom()
+    {
+        MainWindow window;
+        window.resize(1000, 800);
+        MarkdownEditor *e = window.editor();
+        e->setMarkdown(QStringLiteral("before ![pic](pic.png) after\n"));
+        e->setCaret({0, 9});
+        const auto run = [&](const QString &submenu, const QString &item) {
+            QTimer::singleShot(0, &window, [&] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                QVERIFY(menu);
+                for (QAction *action : menu->actions()) {
+                    if (action->menu() && action->text() == submenu) {
+                        for (QAction *inner : action->menu()->actions()) {
+                            if (inner->text().startsWith(item))
+                                inner->trigger();
+                        }
+                    }
+                }
+                menu->close();
+            });
+            QContextMenuEvent event(QContextMenuEvent::Keyboard, QPoint(10, 10), e->mapToGlobal(QPoint(10, 10)));
+            QApplication::sendEvent(e, &event);
+        };
+        run(QStringLiteral("Zoom Image"), QStringLiteral("Zoom 50%"));
+        QCOMPARE(e->markdown(), QStringLiteral("before <img src=\"pic.png\" alt=\"pic\" style=\"zoom:50%;\" /> after\n"));
+        e->setCaret({0, 9});
+        run(QStringLiteral("Switch Image Syntax"), QStringLiteral("Markdown"));
+        QCOMPARE(e->markdown(), QStringLiteral("before ![pic](pic.png) after\n"));
     }
 
     void insertTableDialog()

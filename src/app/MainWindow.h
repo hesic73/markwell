@@ -111,7 +111,19 @@ private:
     void setFocusMode(bool on);
     void setTypewriterMode(bool on);
     void showMarkdownReference();
+    // The context menu (ContextMenu.cpp)
+    struct MenuButton {
+        QString icon;
+        QString tip;
+        std::function<void()> slot;
+        bool enabled = true;
+    };
     void fillContextMenu(QMenu *menu, const QPoint &point);
+    /// A row of icon buttons in a menu, as Typora's.
+    void addButtonRow(QMenu *menu, const QList<MenuButton> &buttons, int columns);
+    void copyAsPlainText();
+    void copyAsHtmlCode();
+    void saveMathAs(const QString &latex);
     void updateParagraphChecks();
 
     QString m_path;
