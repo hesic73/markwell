@@ -3382,12 +3382,26 @@ void paintDecorations(QPainter &painter, const RenderedBlock &block, const Edito
         const QRectF rect = decoration.rect;
         switch (decoration.type) {
         case Decoration::CodeBox:
-        case Decoration::MathBox:
             if (foreground)
                 break;
             painter.setPen(QPen(theme.codeBorder, 1));
             painter.setBrush(theme.codeBackground);
             painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 3 * zoom, 3 * zoom);
+            break;
+        case Decoration::MathBox:
+            if (foreground)
+                break;
+            // A card lifted off the page: a soft shadow under its bottom edge.
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(theme.cardShadow);
+            painter.drawRoundedRect(rect.adjusted(0, 0, 0, std::max(1.0, std::round(1.5 * zoom))), 3 * zoom, 3 * zoom);
+            painter.setPen(QPen(theme.codeBorder, 1));
+            painter.setBrush(theme.background);
+            painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 3 * zoom, 3 * zoom);
+            break;
+        case Decoration::MathSource:
+            if (!foreground)
+                painter.fillRect(rect.adjusted(1, 0, -1, 0), theme.mathSourceBackground);
             break;
         case Decoration::QuoteBar:
             if (!foreground)
@@ -3453,12 +3467,28 @@ void paintDecorations(QPainter &painter, const RenderedBlock &block, const Edito
         case Decoration::Label: {
             if (!foreground)
                 break;
-            QFont font = theme.monoFont(zoom, 0.75);
+            // "Math ✓": small and muted, the tick when the formula typesets.
+            QFont font = theme.bodyFont(zoom);
+            font.setPixelSize(std::max(8, qRound(theme.fontSize * zoom * 0.75)));
             painter.setFont(font);
             painter.setPen(theme.marker);
-            painter.drawText(rect, Qt::AlignRight | Qt::AlignBottom, decoration.text);
+            const qreal tick = decoration.checked ? std::round(14 * zoom) : 0;
+            painter.drawText(rect.adjusted(0, 0, -tick, 0), Qt::AlignRight | Qt::AlignVCenter, decoration.text);
+            if (decoration.checked) {
+                const QRectF box(rect.right() - std::round(10 * zoom), rect.center().y() - 4 * zoom, 9 * zoom, 7 * zoom);
+                QPainterPath path;
+                path.moveTo(box.left(), box.top() + box.height() * 0.5);
+                path.lineTo(box.left() + box.width() * 0.35, box.bottom());
+                path.lineTo(box.right(), box.top());
+                painter.setPen(QPen(theme.text, std::max(1.2, 1.6 * zoom), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPath(path);
+            }
             break;
         }
+        case Decoration::FootnoteLabel:
+        case Decoration::BackLink:
+            break;
         }
     }
     painter.restore();

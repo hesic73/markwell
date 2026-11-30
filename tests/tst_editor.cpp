@@ -5,6 +5,7 @@
 #include <QClipboard>
 #include <QFile>
 #include <QMenu>
+#include <QTextCursor>
 #include <QTest>
 
 using namespace ot;
@@ -407,6 +408,39 @@ private slots:
         // The estimate for blocks not laid out comes close.
         const HeightEstimator estimator(theme, 600, 1.0);
         QVERIFY(std::abs(estimator.estimate(block, 0, 0) - r->height) <= 4);
+    }
+
+    void mathBlockCard()
+    {
+        const EditorTheme theme = EditorTheme::github();
+        RenderContext context;
+        context.theme = &theme;
+        context.width = 600;
+        Block block;
+        block.kind = BlockKind::MathBlock;
+        block.text = QStringLiteral("$$\n\\frac{a}{b}\n$$");
+        context.caret = 4;
+        const auto r = renderBlock(block, context);
+        QHash<int, QRectF> found;
+        QString label;
+        for (const Decoration &decoration : r->decorations) {
+            found.insert(decoration.type, decoration.rect);
+            if (decoration.type == Decoration::Label)
+                label = decoration.text;
+        }
+        // One card around the source and the preview, the source on its own ground, labelled.
+        QVERIFY(found.contains(Decoration::MathBox));
+        QVERIFY(found.contains(Decoration::MathSource));
+        QCOMPARE(found[Decoration::MathBox].height(), r->height);
+        QVERIFY(found[Decoration::MathSource].top() > 0);
+        QVERIFY(found[Decoration::MathSource].bottom() < r->height - 20);
+        QCOMPARE(label, QStringLiteral("Math"));
+        // TeX coloured: commands and braces.
+        QTextCursor cursor(r->doc.get());
+        cursor.setPosition(r->toDoc(5));
+        QCOMPARE(cursor.charFormat().foreground().color(), theme.texCommand);
+        cursor.setPosition(r->toDoc(9));
+        QCOMPARE(cursor.charFormat().foreground().color(), theme.texBrace);
     }
 
     void countsMatchTypora()

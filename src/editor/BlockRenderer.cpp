@@ -824,48 +824,102 @@ private:
         };
     }
 
+    /// LaTeX source coloured as Typora's math editor does: commands, and braces.
+    void texSource(int from, int to, const QTextCharFormat &format)
+    {
+        QTextCharFormat command = format;
+        command.setForeground(m_theme.texCommand);
+        QTextCharFormat brace = format;
+        brace.setForeground(m_theme.texBrace);
+        const QString &text = m_block.text;
+        int plain = from;
+        int i = from;
+        while (i < to) {
+            const QChar c = text.at(i);
+            int end = i;
+            const QTextCharFormat *styled = nullptr;
+            if (c == QLatin1Char('\\') && i + 1 < to) {
+                end = i + 2;
+                while (text.at(i + 1).isLetter() && end < to && text.at(end).isLetter())
+                    ++end;
+                styled = &command;
+            } else if (c == QLatin1Char('{') || c == QLatin1Char('}')) {
+                end = i + 1;
+                styled = &brace;
+            }
+            if (!styled) {
+                ++i;
+                continue;
+            }
+            if (i > plain)
+                source(plain, i, format);
+            source(i, end, *styled);
+            plain = i = end;
+        }
+        if (to > plain)
+            source(plain, to, format);
+    }
+
     void mathBlock()
     {
         const MathInfo info = mathInfo(m_block.text);
         const QString latex = m_block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();
         QTextCharFormat format = bodyFormat();
         if (active()) {
+            // Typora's math card: a strip labelled "Math", the source on grey with
+            // its TeX coloured, and the formula as it will look under it, all in one frame.
             m_codeMode = true;
-            const qreal padX = std::round(12 * m_zoom);
-            m_out.docOffset.setY(std::round(8 * m_zoom));
-            m_bottomPad = std::round(8 * m_zoom);
+            const qreal padX = std::round(8 * m_zoom);
+            const qreal header = std::round(18 * m_zoom);
+            const qreal sourcePad = std::round(4 * m_zoom);
+            const qreal previewPad = std::round(16 * m_zoom);
+            m_out.docOffset.setY(header + sourcePad);
+            m_bottomPad = previewPad;
             setDocWidth(padX, padX);
             const QFont mono = m_theme.monoFont(m_zoom);
             QTextCharFormat code;
             code.setFont(mono);
             code.setForeground(m_theme.codeText);
-            m_cursor.setBlockFormat(lineFormat(std::round(mono.pixelSize() * 1.5)));
-            source(0, info.latex.start, markerFormat(code));
-            source(info.latex.start, info.latex.end, code);
-            source(info.latex.end, int(m_block.text.size()), markerFormat(code));
+            QTextCharFormat fence = markerFormat(code);
+            fence.setFont(m_theme.monoFont(m_zoom, 0.75));
+            m_cursor.setBlockFormat(lineFormat(codeLineHeight(m_theme, m_zoom)));
+            source(0, info.latex.start, fence);
+            texSource(info.latex.start, info.latex.end, code);
+            source(info.latex.end, int(m_block.text.size()), fence);
             const int sourceBlocks = m_out.doc->blockCount();
             // The formula as it will look, under its source.
             const int position = m_cursor.position();
             QTextBlockFormat preview = lineFormat(bodyLineHeight(), Qt::AlignHCenter);
             preview.setLineHeight(0, QTextBlockFormat::SingleHeight);
-            preview.setTopMargin(std::round(10 * m_zoom));
+            preview.setTopMargin(sourcePad + previewPad);
             m_cursor.insertBlock(preview);
-            if (latex.isEmpty() || !insertFormula(latex, true, format)) {
+            const bool typesets = !latex.isEmpty() && insertFormula(latex, true, format);
+            if (!typesets) {
                 QTextCharFormat note = bodyFormat(latex.isEmpty() ? m_theme.muted : m_theme.error);
                 note.setFontItalic(true);
                 m_cursor.insertText(latex.isEmpty() ? QStringLiteral("(empty formula)") : QStringLiteral("(cannot typeset this formula)"),
                                     note);
             }
             addRun(position, m_cursor.position() - position, int(m_block.text.size()), 0, true);
-            m_decorate = [this, sourceBlocks] {
+            m_decorate = [this, sourceBlocks, header, sourcePad, typesets] {
                 QRectF area;
                 QTextBlock block = m_out.doc->begin();
                 for (int i = 0; i < sourceBlocks && block.isValid(); ++i, block = block.next())
                     area |= m_out.doc->documentLayout()->blockBoundingRect(block);
-                Decoration box;
-                box.type = Decoration::MathBox;
-                box.rect = QRectF(0, 0, m_context.width, area.bottom() + m_out.docOffset.y() + std::round(8 * m_zoom));
-                m_out.decorations.prepend(box);
+                Decoration card;
+                card.type = Decoration::MathBox;
+                card.rect = QRectF(0, 0, m_context.width, m_out.height);
+                Decoration sourceArea;
+                sourceArea.type = Decoration::MathSource;
+                sourceArea.rect = QRectF(0, header, m_context.width, area.bottom() + m_out.docOffset.y() + sourcePad - header);
+                Decoration label;
+                label.type = Decoration::Label;
+                label.text = QStringLiteral("Math");
+                label.checked = typesets;
+                label.rect = QRectF(0, 0, m_context.width - std::round(10 * m_zoom), header);
+                m_out.decorations.prepend(sourceArea);
+                m_out.decorations.prepend(card);
+                m_out.decorations.append(label);
             };
             return;
         }

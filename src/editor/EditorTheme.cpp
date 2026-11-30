@@ -148,6 +148,12 @@ EditorTheme EditorTheme::github()
     t.tableStripe = QColor(0xf8, 0xf8, 0xf8);
     t.highlightBackground = QColor(0xff, 0xff, 0x00);
     t.error = QColor(0xcc, 0x33, 0x33);
+    t.mathSourceBackground = QColor(0xf5, 0xf6, 0xf7);
+    t.cardShadow = QColor(0xba, 0xc1, 0xc4);
+    t.texCommand = QColor(0x11, 0x77, 0x00);
+    t.texBrace = QColor(0x99, 0x99, 0x77);
+    t.inlineCodeBorder = QColor(0xe7, 0xea, 0xed);
+    t.footnoteBackground = QColor(0xf3, 0xf4, 0xf4);
     setCodeColors(t, false);
     t.sidebarBackground = QColor(0xfa, 0xfa, 0xfa);
     t.sidebarText = QColor(0x33, 0x33, 0x33);
@@ -188,6 +194,12 @@ EditorTheme EditorTheme::night()
     t.tableStripe = QColor(0x3a, 0x40, 0x46);
     t.highlightBackground = QColor(0x9a, 0x86, 0x1e);
     t.error = QColor(0xff, 0x7b, 0x72);
+    t.mathSourceBackground = QColor(0x33, 0x33, 0x33);
+    t.cardShadow = QColor(0x23, 0x26, 0x29);
+    t.texCommand = QColor(0x64, 0xab, 0x8f);
+    t.texBrace = QColor(0xb8, 0xa8, 0x7a);
+    t.inlineCodeBorder = QColor(0x47, 0x4d, 0x54);
+    t.footnoteBackground = QColor(0x47, 0x4d, 0x54);
     setCodeColors(t, true);
     t.sidebarBackground = QColor(0x2e, 0x30, 0x33);
     t.sidebarText = QColor(0xb7, 0xb7, 0xb7);
@@ -222,6 +234,9 @@ EditorTheme EditorTheme::newsprint()
     t.codeBackground = QColor(0xda, 0xda, 0xda);
     t.codeBorder = QColor(0xda, 0xda, 0xda);
     t.inlineCodeBackground = QColor(0xda, 0xda, 0xda);
+    t.inlineCodeBorder = QColor(0xda, 0xda, 0xda);
+    t.mathSourceBackground = QColor(0xe6, 0xe5, 0xe0);
+    t.footnoteBackground = QColor(0xda, 0xda, 0xda);
     t.quoteBar = QColor(0x99, 0x99, 0x99);
     t.quoteText = QColor(0x55, 0x55, 0x55);
     t.tableHeaderBackground = QColor(0xde, 0xdd, 0xd8);
@@ -247,6 +262,7 @@ EditorTheme EditorTheme::whitey()
     t.link = QColor(0x24, 0x84, 0xc1);
     t.codeBackground = QColor(0xf8, 0xf8, 0xf8);
     t.inlineCodeBackground = QColor(0xed, 0xed, 0xed);
+    t.inlineCodeBorder = QColor(0xe0, 0xe0, 0xe0);
     t.bodyFamilies = withFallbacks(QStringList{QStringLiteral("Vollkorn"), QStringLiteral("Palatino")} + serif(), true);
     t.fontSize = 19;
     t.lineHeight = 1.53;

@@ -51,6 +51,16 @@ struct EditorTheme {
     QColor hlBuiltin;
     QColor hlOperator;
 
+    /// The card a math block is edited in: its source area, its shadow, and the TeX colours.
+    QColor mathSourceBackground;
+    QColor cardShadow;
+    QColor texCommand;
+    QColor texBrace;
+    /// Inline code's box outline.
+    QColor inlineCodeBorder;
+    /// Footnote references: the pill behind the number.
+    QColor footnoteBackground;
+
     // The window around the document.
     QColor sidebarBackground;
     QColor sidebarText;
