@@ -729,7 +729,8 @@ private:
                         editing ? m_context.caret - definition.contentStart : -1);
             const int backStart = m_cursor.position();
             m_cursor.insertText(QStringLiteral(" "), text);
-            m_cursor.insertText(QStringLiteral("↩"), linkFormat(text, QStringLiteral("#fnref:") + definition.label));
+            // "↩" followed by VS15: drawn as text, not as an emoji.
+            m_cursor.insertText(QString(QChar(0x21a9)) + QChar(0xfe0e), linkFormat(text, QStringLiteral("#fnref:") + definition.label));
             addRun(backStart, m_cursor.position() - backStart, definition.end, 0, true);
             previousEnd = definition.end;
         }

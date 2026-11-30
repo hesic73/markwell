@@ -13,7 +13,8 @@ QStringList withFallbacks(QStringList families, bool serif)
                                   : QStringList{QStringLiteral("Noto Sans CJK SC"), QStringLiteral("Source Han Sans SC"),
                                                 QStringLiteral("WenQuanYi Micro Hei")};
     families += cjk;
-    families += {QStringLiteral("Noto Color Emoji"), QStringLiteral("Segoe UI Emoji")};
+    // Symbols such as "↩" from a text font before the emoji font draws them in colour.
+    families += {QStringLiteral("DejaVu Sans"), QStringLiteral("Noto Color Emoji"), QStringLiteral("Segoe UI Emoji")};
     return families;
 }
 
