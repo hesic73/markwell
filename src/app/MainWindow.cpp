@@ -10,6 +10,7 @@
 #include "NotificationBar.h"
 #include "PreferencesPage.h"
 #include "Settings.h"
+#include "SidebarViews.h"
 #include "SourceEditor.h"
 
 #include <QAction>
@@ -24,6 +25,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QAbstractFileIconProvider>
 #include <QFileSystemModel>
 #include <QFileSystemWatcher>
 #include <QHBoxLayout>
@@ -123,7 +125,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_splitter->addWidget(m_sidebar);
     m_splitter->addWidget(content);
     m_splitter->setStretchFactor(1, 1);
-    m_splitter->setSizes({260, 1000});
+    m_splitter->setSizes({269, 1000});
     // The Preferences page takes the document's place, as in Typora.
     m_central = new QStackedWidget;
     m_central->addWidget(m_splitter);
@@ -516,20 +518,38 @@ void MainWindow::updateParagraphChecks()
 
 // ---- Sidebar and footer -----------------------------------------------------------------------
 
+namespace {
+
+/// The file tree's icons: Typora's outline document and filled folder.
+class SidebarIcons : public QAbstractFileIconProvider
+{
+public:
+    QColor color{0x77, 0x77, 0x77};
+    QIcon icon(IconType type) const override
+    {
+        return menuIcon(type == Folder ? QStringLiteral("folder") : QStringLiteral("file"), color);
+    }
+    QIcon icon(const QFileInfo &info) const override { return icon(info.isDir() ? Folder : File); }
+};
+
+} // namespace
+
 void MainWindow::buildSidebar()
 {
     m_sidebar = new QWidget;
     m_sidebar->setObjectName(QStringLiteral("sidebar"));
+    m_sidebar->setAttribute(Qt::WA_StyledBackground);
     m_sidebar->setMinimumWidth(160);
     auto *layout = new QVBoxLayout(m_sidebar);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
+    // Two tabs, each centred in half the width, underlined about as wide as its label.
     auto *tabs = new QWidget;
     tabs->setObjectName(QStringLiteral("sidebarTabs"));
     auto *tabLayout = new QHBoxLayout(tabs);
-    tabLayout->setContentsMargins(12, 10, 12, 4);
-    tabLayout->setSpacing(4);
+    tabLayout->setContentsMargins(0, 10, 0, 8);
+    tabLayout->setSpacing(0);
     m_filesTab = new QToolButton;
     m_filesTab->setText(tr("Files"));
     m_outlineTab = new QToolButton;
@@ -538,8 +558,15 @@ void MainWindow::buildSidebar()
         tab->setCheckable(true);
         tab->setAutoRaise(true);
         tab->setObjectName(QStringLiteral("sidebarTab"));
-        tab->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        tab->setFocusPolicy(Qt::NoFocus);
+        tab->setCursor(Qt::PointingHandCursor);
+        QFont bold = tab->font();
+        bold.setPixelSize(14);
+        bold.setBold(true);
+        tab->setFixedWidth(QFontMetrics(bold).horizontalAdvance(tab->text()) + 34);
+        tabLayout->addStretch(1);
         tabLayout->addWidget(tab);
+        tabLayout->addStretch(1);
     }
     connect(m_filesTab, &QToolButton::clicked, this, [this] { setOutlineShown(false); });
     connect(m_outlineTab, &QToolButton::clicked, this, [this] { setOutlineShown(true); });
@@ -551,23 +578,30 @@ void MainWindow::buildSidebar()
     auto *filesLayout = new QVBoxLayout(filesPage);
     filesLayout->setContentsMargins(0, 0, 0, 0);
     filesLayout->setSpacing(0);
-    m_folderLabel = new QLabel;
-    m_folderLabel->setObjectName(QStringLiteral("folderLabel"));
-    m_folderLabel->setContentsMargins(14, 8, 10, 6);
-    filesLayout->addWidget(m_folderLabel);
+    // The folder itself heads the tree, as Typora's root node.
+    m_folderButton = new QToolButton;
+    m_folderButton->setObjectName(QStringLiteral("folderRow"));
+    m_folderButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_folderButton->setAutoRaise(true);
+    m_folderButton->setFocusPolicy(Qt::NoFocus);
+    m_folderButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_folderButton->setFixedHeight(29);
+    connect(m_folderButton, &QToolButton::clicked, this, [this] { m_files->collapseAll(); });
+    filesLayout->addWidget(m_folderButton);
     m_fileModel = new QFileSystemModel(this);
+    // One for all windows: the model does not own it, and it only holds a colour.
+    static SidebarIcons icons;
+    m_fileIcons = &icons;
+    m_fileModel->setIconProvider(m_fileIcons);
     m_fileModel->setNameFilters({QStringLiteral("*.md"), QStringLiteral("*.markdown"), QStringLiteral("*.mdown"),
                                  QStringLiteral("*.txt"), QStringLiteral("*.mkd")});
     m_fileModel->setNameFilterDisables(false);
     m_fileModel->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-    m_files = new QTreeView;
+    m_files = new FileTree;
     m_files->setModel(m_fileModel);
     for (int column = 1; column < 4; ++column)
         m_files->hideColumn(column);
-    m_files->header()->hide();
-    m_files->setFrameShape(QFrame::NoFrame);
-    m_files->setAnimated(true);
-    m_files->setIndentation(14);
+    m_files->setIndentation(22);
     const auto switchTo = [this](const QModelIndex &index) {
         const QString path = m_fileModel->filePath(index);
         if (!QFileInfo(path).isFile() || path == m_path)
@@ -590,15 +624,12 @@ void MainWindow::buildSidebar()
     openFolderButton->setAutoRaise(true);
     openFolderButton->setObjectName(QStringLiteral("openFolder"));
     connect(openFolderButton, &QToolButton::clicked, this, &MainWindow::openFolder);
-    filesLayout->addWidget(openFolderButton);
+    filesLayout->addWidget(openFolderButton, 0, Qt::AlignHCenter);
+    filesLayout->addStretch(0);
+    m_openFolderButton = openFolderButton;
     m_sidebarStack->addWidget(filesPage);
 
-    m_outline = new QTreeWidget;
-    m_outline->setHeaderHidden(true);
-    m_outline->setFrameShape(QFrame::NoFrame);
-    m_outline->setIndentation(12);
-    m_outline->setRootIsDecorated(false);
-    m_outline->setObjectName(QStringLiteral("outline"));
+    m_outline = new OutlineTree;
     connect(m_outline, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item) {
         const int block = item->data(0, Qt::UserRole).toInt();
         if (isSourceMode())
@@ -607,51 +638,124 @@ void MainWindow::buildSidebar()
     });
     m_sidebarStack->addWidget(m_outline);
     layout->addWidget(m_sidebarStack, 1);
+
+    // The sidebar's own footer: "+" makes a new file in the folder.
+    auto *footer = new QWidget;
+    footer->setObjectName(QStringLiteral("sidebarFooter"));
+    auto *footerLayout = new QHBoxLayout(footer);
+    footerLayout->setContentsMargins(6, 0, 6, 0);
+    m_newFileButton = new QToolButton;
+    m_newFileButton->setObjectName(QStringLiteral("footerButton"));
+    m_newFileButton->setAutoRaise(true);
+    m_newFileButton->setFocusPolicy(Qt::NoFocus);
+    m_newFileButton->setToolTip(tr("New File"));
+    connect(m_newFileButton, &QToolButton::clicked, this, &MainWindow::newFileInFolder);
+    footerLayout->addWidget(m_newFileButton);
+    footerLayout->addStretch(1);
+    footer->setFixedHeight(32);
+    layout->addWidget(footer);
+    updateFolderRow();
+}
+
+void MainWindow::updateFolderRow()
+{
+    const bool open = !m_folder.isEmpty();
+    m_folderButton->setVisible(open);
+    m_files->setVisible(open);
+    m_openFolderButton->setVisible(!open);
+    m_newFileButton->setEnabled(open);
+    if (open) {
+        m_folderButton->setText(QFileInfo(m_folder).fileName());
+        m_folderButton->setToolTip(QDir::toNativeSeparators(m_folder));
+    }
+}
+
+void MainWindow::newFileInFolder()
+{
+    if (m_folder.isEmpty())
+        return;
+    InWindowDialog dialog(this, tr("New File"));
+    auto *name = new QLineEdit(tr("Untitled.md"));
+    dialog.body()->addWidget(name);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("Cancel"), 0);
+    dialog.addButton(tr("Create"), 1, InWindowDialog::Role::Primary);
+    name->setSelection(0, int(name->text().lastIndexOf(QLatin1Char('.'))));
+    if (dialog.exec(0) != 1 || name->text().trimmed().isEmpty())
+        return;
+    QString file = name->text().trimmed();
+    if (QFileInfo(file).suffix().isEmpty())
+        file += QStringLiteral(".md");
+    const QString path = QDir(m_folder).filePath(file);
+    if (QFileInfo::exists(path)) {
+        alert(tr("New File"), tr("“%1” already exists.").arg(file));
+        return;
+    }
+    QFile created(path);
+    if (!created.open(QIODevice::WriteOnly)) {
+        alert(tr("New File"), tr("Could not create %1.").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    created.close();
+    if (maybeSave())
+        openFile(path);
 }
 
 void MainWindow::buildFooter()
 {
     m_footer = new QWidget;
     m_footer->setObjectName(QStringLiteral("footer"));
+    m_footer->setFixedHeight(32);
     auto *layout = new QHBoxLayout(m_footer);
-    layout->setContentsMargins(8, 2, 14, 2);
-    layout->setSpacing(4);
+    layout->setContentsMargins(8, 0, 14, 0);
+    layout->setSpacing(2);
     m_sidebarButton = new QToolButton;
-    m_sidebarButton->setText(QStringLiteral("‹"));
-    m_sidebarButton->setToolTip(tr("Toggle sidebar (Ctrl+Shift+L)"));
+    m_sidebarButton->setToolTip(tr("Toggle Sidebar (Ctrl+Shift+L)"));
     m_sourceButton = new QToolButton;
-    m_sourceButton->setText(QStringLiteral("</>"));
-    m_sourceButton->setToolTip(tr("Toggle source code mode (Ctrl+/)"));
+    m_sourceButton->setToolTip(tr("Source Code Mode (Ctrl+/)"));
     m_sourceButton->setCheckable(true);
     m_countButton = new QToolButton;
-    m_countButton->setToolTip(tr("Word count"));
+    m_countButton->setToolTip(tr("Word Count"));
     for (QToolButton *button : {m_sidebarButton, m_sourceButton, m_countButton}) {
         button->setAutoRaise(true);
         button->setObjectName(QStringLiteral("footerButton"));
         button->setFocusPolicy(Qt::NoFocus);
+        button->setIconSize(QSize(14, 14));
     }
     connect(m_sidebarButton, &QToolButton::clicked, this, [this] { setSidebarVisible(!m_sidebar->isVisible()); });
     connect(m_sourceButton, &QToolButton::clicked, this, [this] { setSourceMode(!isSourceMode()); });
-    connect(m_countButton, &QToolButton::clicked, this, [this] {
-        QMenu menu(this);
-        const QString text = isSourceMode() ? m_source->markdown() : m_editor->markdown();
-        const QList<Block> blocks = isSourceMode() ? blocksFromMarkdown(text) : m_editor->blocks();
-        menu.addAction(tr("%n Words", nullptr, MarkdownEditor::wordCountOf(blocks)))->setEnabled(false);
-        menu.addAction(tr("%n Characters", nullptr, MarkdownEditor::characterCountOf(blocks)))->setEnabled(false);
-        menu.addAction(tr("%n Lines", nullptr, int(text.count(QLatin1Char('\n')))))->setEnabled(false);
-        menu.exec(m_countButton->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
-    });
+    connect(m_countButton, &QToolButton::clicked, this, [this] { toggleWordCount(); });
     layout->addWidget(m_sidebarButton);
     layout->addWidget(m_sourceButton);
     layout->addStretch(1);
     layout->addWidget(m_countButton);
 }
 
+void MainWindow::toggleWordCount()
+{
+    QMenu menu(this);
+    const QString text = isSourceMode() ? m_source->markdown() : m_editor->markdown();
+    const QList<Block> blocks = isSourceMode() ? blocksFromMarkdown(text) : m_editor->blocks();
+    menu.addAction(tr("%n Words", nullptr, MarkdownEditor::wordCountOf(blocks)))->setEnabled(false);
+    menu.addAction(tr("%n Characters", nullptr, MarkdownEditor::characterCountOf(blocks)))->setEnabled(false);
+    menu.addAction(tr("%n Lines", nullptr, int(text.count(QLatin1Char('\n')))))->setEnabled(false);
+    menu.exec(m_countButton->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
+}
+
+void MainWindow::updateFooterIcons()
+{
+    const QColor faint = m_theme.dark ? m_theme.muted : QColor(0x77, 0x77, 0x77);
+    m_sidebarButton->setIcon(menuIcon(m_sidebar->isVisibleTo(this) ? QStringLiteral("left") : QStringLiteral("right"), faint, 14));
+    m_sourceButton->setIcon(menuIcon(QStringLiteral("source"), faint, 14));
+    m_newFileButton->setIcon(menuIcon(QStringLiteral("plus"), faint, 14));
+    m_folderButton->setIcon(menuIcon(QStringLiteral("folder"), faint, 16));
+}
+
 void MainWindow::setSidebarVisible(bool visible)
 {
     m_sidebar->setVisible(visible);
     m_sidebarAction->setChecked(visible);
-    m_sidebarButton->setText(visible ? QStringLiteral("‹") : QStringLiteral("›"));
+    updateFooterIcons();
     Settings::instance().setValue(pref::Sidebar, visible);
 }
 
@@ -803,9 +907,7 @@ void MainWindow::applySetting(const QString &key)
         m_typewriterAction->setChecked(settings.flag(TypewriterMode));
     } else if (is(CollapsibleOutline)) {
         // Typora's outline is flat unless asked to fold.
-        m_outline->setRootIsDecorated(settings.flag(CollapsibleOutline));
-        m_outline->setItemsExpandable(settings.flag(CollapsibleOutline));
-        m_outline->expandAll();
+        m_outline->setCollapsible(settings.flag(CollapsibleOutline));
     }
 }
 
@@ -831,32 +933,40 @@ void MainWindow::applyChrome()
         "QMenuBar { background: %2; color: %3; border: none; }"
         "QMenuBar::item { padding: 4px 6px; background: transparent; }"
         "QMenuBar::item:selected { background: %4; border-radius: 3px; }"
-        "#sidebar, #sidebarTabs, #sidebar QTreeView, #sidebar QTreeWidget, #sidebar QStackedWidget > QWidget { background: %2; color: %3; }"
-        "#sidebar QTreeView, #sidebar QTreeWidget { border: none; outline: 0; padding-left: 4px; }"
-        "#sidebar QTreeView::item, #sidebar QTreeWidget::item { padding: 3px 2px; border: none; }"
-        "#sidebar QTreeView::item:hover, #sidebar QTreeWidget::item:hover { background: %5; }"
-        "#sidebar QTreeView::item:selected, #sidebar QTreeWidget::item:selected { background: %4; color: %3; }"
-        "#sidebarTab { border: none; border-bottom: 2px solid transparent; padding: 5px 4px; color: %6; font-size: 13px; }"
-        "#sidebarTab:checked { color: %3; border-bottom: 2px solid %3; font-weight: 600; }"
-        "#folderLabel { color: %6; font-size: 12px; font-weight: 600; background: %2; }"
-        "#openFolder { color: %6; padding: 6px; border: none; border-top: 1px solid %7; background: %2; }"
+        "#sidebar, #sidebarTabs, #sidebarFooter, #sidebar QTreeView, #sidebar QTreeWidget,"
+        " #sidebar QStackedWidget > QWidget { background: %2; color: %3; }"
+        "#sidebar QTreeView, #sidebar QTreeWidget { border: none; outline: 0; }"
+        "#fileTree::item { height: 29px; border: none; }"
+        "#outline { padding-top: 4px; }"
+        "#outline::item { height: 26px; border: none; padding-left: 14px; }"
+        "#sidebarTab { border: none; border-bottom: 4px solid transparent; padding: 6px 0 5px 0; color: %6; font-size: 14px; }"
+        "#sidebarTab:checked { color: %3; border-bottom: 4px solid %3; font-weight: bold; }"
+        "#folderRow { color: %6; font-size: 14px; border: none; padding-left: 10px; text-align: left; }"
+        "#folderRow:hover { background: %5; }"
+        "#openFolder { color: %6; padding: 30px 6px; border: none; background: transparent; font-size: 13px; }"
         "#openFolder:hover { color: %3; }"
         "#footer { background: %1; }"
-        "#footerButton { color: %6; border: none; padding: 2px 6px; font-size: 12px; }"
+        "#footerButton { color: %6; border: none; padding: 3px 6px; font-size: 12px; }"
         "#footerButton:hover { color: %3; background: %5; border-radius: 3px; }"
         "#footerButton:checked { color: %3; }"
         "#menuButtons QToolButton { border: 1px solid %7; border-radius: 3px; background: %1; }"
         "#menuButtons QToolButton:hover { background: %5; }"
         "QSplitter::handle { background: %7; }"
+        // Typora's scroll bars: an 8 px grey thumb, no arrows.
         "QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }"
-        "QScrollBar::handle:vertical { background: %8; border-radius: 4px; min-height: 30px; margin: 2px; }"
+        "QScrollBar::handle:vertical { background: %8; border-radius: 4px; min-height: 30px; margin: 1px; }"
         "QScrollBar::handle:vertical:hover { background: %9; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
+        "QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }"
+        "QScrollBar::handle:horizontal { background: %8; border-radius: 4px; min-width: 30px; margin: 1px; }"
+        "QScrollBar::handle:horizontal:hover { background: %9; }"
+        "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
+        "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }")
                               .arg(t.background.name(), t.sidebarBackground.name(), sideText.name(),
                                    t.sidebarActive.name(), t.sidebarHover.name(), faint.name(), t.border.name(),
-                                   colorName(t.dark ? QColor(255, 255, 255, 50) : QColor(0, 0, 0, 40)),
-                                   colorName(t.dark ? QColor(255, 255, 255, 90) : QColor(0, 0, 0, 80)));
+                                   colorName(t.dark ? QColor(255, 255, 255, 60) : QColor(0, 0, 0, 77)),
+                                   colorName(t.dark ? QColor(255, 255, 255, 100) : QColor(0, 0, 0, 110)));
     // Menus are drawn by MenuStyle, in the theme's colours.
     MenuStyle::Colors menu;
     if (t.dark) {
@@ -872,6 +982,17 @@ void MainWindow::applyChrome()
     setStyleSheet(sheet);
     m_find->setTheme(t);
     m_notice->setTheme(t);
+    // The sidebar's lists draw their own bands, as Typora's.
+    SidebarColors side;
+    side.text = sideText;
+    side.muted = faint;
+    side.current = t.dark ? t.sidebarActive : QColor(0xee, 0xee, 0xee);
+    side.bar = faint;
+    side.hover = t.sidebarHover;
+    m_files->setColors(side);
+    m_outline->setColors(side);
+    static_cast<SidebarIcons *>(m_fileIcons)->color = faint;
+    updateFooterIcons();
     if (m_prefs)
         m_prefs->setTheme(t);
 }
@@ -984,8 +1105,7 @@ void MainWindow::openFolderPath(const QString &path)
     m_folder = path;
     m_fileModel->setRootPath(path);
     m_files->setRootIndex(m_fileModel->index(path));
-    m_folderLabel->setText(QFileInfo(path).fileName().toUpper());
-    m_folderLabel->setToolTip(QDir::toNativeSeparators(path));
+    updateFolderRow();
     if (!m_path.isEmpty())
         m_files->setCurrentIndex(m_fileModel->index(m_path));
     Settings::instance().setValue(pref::Folder, path);

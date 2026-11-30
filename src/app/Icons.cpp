@@ -86,8 +86,11 @@ QString drawing(const QString &name)
          QStringLiteral("<path d='M9.5 6.5L15 12l-5.5 5.5' fill='none' stroke='%1' stroke-width='1.8' "
                         "stroke-linecap='round' stroke-linejoin='round'/>")},
         {QStringLiteral("folder"),
-         QStringLiteral("<path d='M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 "
-                        "19H5a1.5 1.5 0 0 1-1.5-1.5z' fill='none' stroke='%1' stroke-width='1.5' stroke-linejoin='round'/>")},
+         QStringLiteral("<path d='M3 6.5A1.5 1.5 0 0 1 4.5 5h5l2 2.5h8A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 "
+                        "1.5 0 0 1 3 18z' fill='%1'/>")},
+        {QStringLiteral("file"),
+         QStringLiteral("<path d='M6 3.5h8l4 4v13H6z' fill='none' stroke='%1' stroke-width='1.4' stroke-linejoin='round'/>"
+                        "<path d='M9 11h6M9 14h6M9 17h4' stroke='%1' stroke-width='1.2' stroke-linecap='round'/>")},
         {QStringLiteral("plus"),
          QStringLiteral("<path d='M12 5v14M5 12h14' stroke='%1' stroke-width='1.8' stroke-linecap='round'/>")},
         {QStringLiteral("source"),

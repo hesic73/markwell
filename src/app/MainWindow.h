@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QTimer>
 
+class QAbstractFileIconProvider;
 class QAction;
 class QActionGroup;
 class QFileSystemModel;
@@ -23,7 +24,9 @@ class QFileSystemWatcher;
 
 namespace ot {
 
+class FileTree;
 class FindBar;
+class OutlineTree;
 class NotificationBar;
 class PreferencesPage;
 class MarkdownEditor;
@@ -56,6 +59,10 @@ private:
     void buildMenus();
     void buildSidebar();
     void buildFooter();
+    void updateFolderRow();
+    void updateFooterIcons();
+    void newFileInFolder();
+    void toggleWordCount();
     QAction *action(QMenu *menu, const QString &text, const QKeySequence &shortcut, std::function<void()> slot);
 
     // Files
@@ -143,15 +150,18 @@ private:
     QToolButton *m_filesTab = nullptr;
     QToolButton *m_outlineTab = nullptr;
     QStackedWidget *m_sidebarStack = nullptr;
-    QTreeView *m_files = nullptr;
+    FileTree *m_files = nullptr;
+    QToolButton *m_folderButton = nullptr;
+    QToolButton *m_openFolderButton = nullptr;
+    QToolButton *m_newFileButton = nullptr;
+    QAbstractFileIconProvider *m_fileIcons = nullptr;
     QFileSystemModel *m_fileModel = nullptr;
-    QTreeWidget *m_outline = nullptr;
+    OutlineTree *m_outline = nullptr;
     // What the outline shows, in document order, for finding the caret's heading quickly.
     QList<MarkdownEditor::Heading> m_outlineHeadings;
     QList<QTreeWidgetItem *> m_outlineItems;
     QList<int> m_outlineBlocks;
     int m_outlineFollowed = -2;
-    QLabel *m_folderLabel = nullptr;
     QWidget *m_footer = nullptr;
     QToolButton *m_sidebarButton = nullptr;
     QToolButton *m_sourceButton = nullptr;
