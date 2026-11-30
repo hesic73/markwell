@@ -158,7 +158,12 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
     const qreal factor = sizeFactor > 0 ? sizeFactor : (display ? 1.2 : 1.08);
     const qreal pixelSize = pixels * factor;
     const QColor color = textFormat.foreground().color();
-    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display, mathOptions);
+    MathTypesetOptions options = mathOptions;
+    // Display blocks take the content column. Converted to em at this formula's
+    // size; typeset() applies it to multline only.
+    if (display && fullWidth && maxWidth > 0 && pixelSize > 0 && !(options.displayWidthEm > 0))
+        options.displayWidthEm = static_cast<double>(maxWidth / pixelSize);
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display, options);
     if (!formula)
         return false;
     if (hasErrors)

@@ -43,6 +43,11 @@ struct MathTypesetOptions {
     const MathLabels *labels = nullptr;
     /// Process-wide unique context ID identifying `*labels` (from math::nextLabelContext()).
     quint64 labelContext = 0;
+    /// Line width for `multline` and `multlined`, in em at the formula's font size.
+    /// 0 keeps those environments at their natural width. Other formulas ignore it,
+    /// and a positive value is snapped down to a multiple of 0.5em, so dragging the
+    /// window does not re-typeset the document.
+    double displayWidthEm = 0;
 };
 
 /// One laid-out formula, ready to draw at any size and colour.
@@ -100,9 +105,10 @@ bool available();
 /// Whether braces, environments and \left/\right pairs balance (and no trailing ^/_).
 bool isComplete(const QString &latex);
 
-/// Typesets LaTeX once per (latex, display, equationNumber, labelContext); `pixelSize`
-/// and `color` are applied at draw time and do not enter the cache key. Returns nullptr
-/// when fonts are unavailable or the source is empty.
+/// Typesets LaTeX once per (latex, display, equationNumber, labelContext) and, only
+/// when the source contains `multline`, the column width in em snapped to 0.5em.
+/// `pixelSize` and `color` are applied at draw time and do not enter the cache key.
+/// Returns nullptr when fonts are unavailable or the source is empty.
 std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize = 1.0,
                                        const QColor &color = Qt::black, const MathTypesetOptions &options = {});
 

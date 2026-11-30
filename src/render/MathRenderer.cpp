@@ -225,6 +225,22 @@ bool mayReferenceLabels(const QString &latex)
     return latex.contains(QLatin1String("\\ref")) || latex.contains(QLatin1String("\\eqref")) || mayDefineMacros(latex);
 }
 
+/// `multline` / `multlined` are the only constructs whose line width is the
+/// caller's measure. The engine cache key includes `displayWidth` for every
+/// formula, so a width is passed only for those, snapped down to 0.5em: a
+/// resize inside that bucket must not miss, and every other formula keeps
+/// one entry however the window moves.
+double multlineDisplayWidth(const QString &source, bool display, double requestedEm)
+{
+    if (!display || !(requestedEm > 0.0) || !std::isfinite(requestedEm))
+        return 0.0;
+    if (!source.contains(QLatin1String("multline")))
+        return 0.0;
+    constexpr double bucket = 0.5;
+    const double snapped = std::floor(requestedEm / bucket + 1e-6) * bucket;
+    return snapped > 0.0 ? snapped : 0.0;
+}
+
 } // namespace
 
 namespace math {
@@ -309,6 +325,7 @@ std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal
     // their defaults so zooming or switching themes never misses the cache.
     mathset::TypesetOptions opt;
     opt.display = display;
+    opt.displayWidth = multlineDisplayWidth(source, display, options.displayWidthEm);
     opt.equationNumber = options.equationNumber > 0 ? options.equationNumber : 0;
     quint64 context = 0;
     if (options.labels && !options.labels->isEmpty() && mayReferenceLabels(source)) {

@@ -20,10 +20,15 @@ QString escape(const QString &text)
 }
 
 QString mathSvg(const QString &latex, bool display, const EditorTheme &theme, int svgId,
-                const MathTypesetOptions &mathOptions = {})
+                const MathTypesetOptions &mathOptions = {}, qreal columnPx = 0)
 {
     const qreal size = theme.fontSize * (display ? 1.2 : 1.08);
-    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display, mathOptions);
+    MathTypesetOptions options = mathOptions;
+    // The export measure, in em at the SVG's font size. multline uses it;
+    // other formulas do not (see math::typeset).
+    if (display && columnPx > 0 && size > 0 && !(options.displayWidthEm > 0))
+        options.displayWidthEm = static_cast<double>(columnPx / size);
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display, options);
     if (!formula || formula->hasFatalError())
         return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
     constexpr qreal padding = 0.1;
@@ -56,10 +61,12 @@ QString slug(const QString &title)
 class HtmlWriter
 {
 public:
-    HtmlWriter(const EditorTheme &theme, const LinkReferences &references, bool autoNumberMath = false)
+    HtmlWriter(const EditorTheme &theme, const LinkReferences &references, bool autoNumberMath = false,
+               qreal mathColumnPx = 0)
         : m_theme(theme)
         , m_references(references)
         , m_autoNumberMath(autoNumberMath)
+        , m_mathColumnPx(mathColumnPx)
     {
     }
 
@@ -111,7 +118,9 @@ public:
                 MathTypesetOptions mathOptions;
                 mathOptions.labels = m_mathLabels.isEmpty() ? nullptr : &m_mathLabels;
                 mathOptions.labelContext = m_mathLabelsContext;
-                out += mathSvg(node.target, node.title == QLatin1String("display"), m_theme, ++m_svgId, mathOptions);
+                const bool displayMath = node.title == QLatin1String("display");
+                out += mathSvg(node.target, displayMath, m_theme, ++m_svgId, mathOptions,
+                               displayMath ? m_mathColumnPx : 0);
                 break;
             }
             case InlineType::Link:
@@ -244,7 +253,7 @@ public:
                 mathOptions.labelContext = m_mathLabelsContext;
                 out += QStringLiteral("<div class=\"math\">")
                     + mathSvg(block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed(), true, m_theme,
-                              ++m_svgId, mathOptions)
+                              ++m_svgId, mathOptions, m_mathColumnPx)
                     + QStringLiteral("</div>\n");
                 break;
             }
@@ -290,6 +299,9 @@ private:
     const EditorTheme &m_theme;
     const LinkReferences &m_references;
     bool m_autoNumberMath = false;
+    /// Content width of a styled page (the body's max-width). 0 when the page
+    /// has no measure, so multline keeps its natural width.
+    qreal m_mathColumnPx = 0;
     MathLabels m_mathLabels;
     quint64 m_mathLabelsContext = 0;
     int m_svgId = 0;
@@ -348,7 +360,10 @@ QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const
                 references.insert(referenceKey(match.captured(1)), match.captured(2));
         }
     }
-    HtmlWriter writer(theme, references, options.autoNumberMath);
+    // Styled pages set the body's content max-width to the theme measure.
+    // (The padding is outside that, content-box.) Unstyled pages have no column.
+    const qreal mathColumn = options.styled ? theme.maxWidth : 0;
+    HtmlWriter writer(theme, references, options.autoNumberMath, mathColumn);
     QString body = writer.blocks(blocks);
     QString style;
     if (options.styled) {

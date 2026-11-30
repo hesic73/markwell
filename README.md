@@ -50,7 +50,9 @@ desktop entry and the math fonts.
   the line's indentation; Tab indents.
 - **Math.** `$...$` inline and `$$...$$` blocks, typeset with mathset (the
   engine previously published as ot-math). A dollar amount such as "$5 and $10"
-  stays text. `MATHSET_FONTS` may name the math font file or a directory that
+  stays text. `multline` and `multlined` spread across the column (the editor's
+  content width, the PDF page, or the HTML content width). `MATHSET_FONTS` may
+  name the math font file or a directory that
   contains `latinmodern-math.otf`; `MATHSET_MATH_FONT` names the file and is
   also read by the library. An installed copy is `share/open-typora/fonts`.
 - **Pictures** from files (relative to the document), from the web (fetched in

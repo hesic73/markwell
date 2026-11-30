@@ -596,6 +596,157 @@ private slots:
         QVERIFY(lightHtml.contains(QStringLiteral("fill=\"%1\"").arg(light.error.name())));
         QVERIFY(darkHtml.contains(QStringLiteral("fill=\"%1\"").arg(dark.error.name())));
     }
+
+    void multlineUsesColumnWidth()
+    {
+        const QString ml = QStringLiteral("\\begin{multline}\na \\\\\nbbbb \\\\\nz\n\\end{multline}");
+        MathTypesetOptions narrow;
+        narrow.displayWidthEm = 20;
+        MathTypesetOptions wide;
+        wide.displayWidthEm = 40.4; // snaps down to 40
+        const auto n = math::typesetEm(ml, true, narrow);
+        const auto w = math::typesetEm(ml, true, wide);
+        QVERIFY(n && w);
+        QVERIFY(!n->hasErrors() && !w->hasErrors());
+        QVERIFY(std::abs(n->width() - 20.0) < 0.05);
+        QVERIFY(std::abs(w->width() - 40.0) < 0.05);
+        // A one-line formula does not grow with the column, and both widths share a cache entry.
+        math::clearCache();
+        const QString eq = QStringLiteral("E = mc^2");
+        MathTypesetOptions a;
+        a.displayWidthEm = 30;
+        MathTypesetOptions b;
+        b.displayWidthEm = 55;
+        QVERIFY(math::typesetEm(eq, true, a));
+        const auto afterEq = math::cacheSize();
+        const auto again = math::typesetEm(eq, true, b);
+        QCOMPARE(math::cacheSize(), afterEq);
+        QVERIFY(again && std::abs(again->width() - math::typesetEm(eq, true)->width()) < 0.01);
+
+        // Half-em buckets: 30.1 and 30.2 both snap to 30; 30.8 snaps to 30.5.
+        math::clearCache();
+        MathTypesetOptions bucketA;
+        bucketA.displayWidthEm = 30.1;
+        MathTypesetOptions bucketB;
+        bucketB.displayWidthEm = 30.2;
+        QVERIFY(math::typesetEm(ml, true, bucketA));
+        const auto oneBucket = math::cacheSize();
+        QVERIFY(math::typesetEm(ml, true, bucketB));
+        QCOMPARE(math::cacheSize(), oneBucket);
+        MathTypesetOptions bucketC;
+        bucketC.displayWidthEm = 30.8;
+        QVERIFY(math::typesetEm(ml, true, bucketC));
+        QVERIFY(math::cacheSize() > oneBucket);
+
+        // The editor's display block passes the column. A pixel of resize stays
+        // in the bucket; a much wider column typesets again and reaches both edges.
+        const EditorTheme theme = EditorTheme::github();
+        Block block;
+        block.kind = BlockKind::MathBlock;
+        block.text = QStringLiteral("$$\n") + ml + QStringLiteral("\n$$");
+        RenderContext ctx;
+        ctx.theme = &theme;
+        math::clearCache();
+        ctx.width = 600;
+        renderBlock(block, ctx);
+        const auto renderedOnce = math::cacheSize();
+        QCOMPARE(renderedOnce, std::size_t(1));
+        ctx.width = 601;
+        renderBlock(block, ctx);
+        QCOMPARE(math::cacheSize(), renderedOnce);
+        ctx.width = 640;
+        const auto at640 = renderBlock(block, ctx);
+        QVERIFY(math::cacheSize() > renderedOnce);
+
+        const auto inkSpan = [](const RenderedBlock &rendered, qreal width) {
+            QImage img(qCeil(width), qCeil(rendered.height) + 4, QImage::Format_RGB32);
+            img.fill(Qt::white);
+            QPainter p(&img);
+            MarkdownEditor::paintRendered(p, rendered, EditorTheme::github(), img.rect(), 1.0);
+            int minX = img.width();
+            int maxX = 0;
+            for (int y = 0; y < img.height(); ++y) {
+                for (int x = 0; x < img.width(); ++x) {
+                    if (img.pixel(x, y) == qRgb(255, 255, 255))
+                        continue;
+                    minX = std::min(minX, x);
+                    maxX = std::max(maxX, x);
+                }
+            }
+            return std::pair<int, int>{minX, maxX};
+        };
+        const auto [left, right] = inkSpan(*at640, 640);
+        QVERIFY2(left < 40, qPrintable(QStringLiteral("multline left ink at %1").arg(left)));
+        QVERIFY2(right > 600, qPrintable(QStringLiteral("multline right ink at %1").arg(right)));
+
+        // A plain equation stays centred and well clear of the edges.
+        Block plain;
+        plain.kind = BlockKind::MathBlock;
+        plain.text = QStringLiteral("$$\nE = mc^2\n$$");
+        ctx.width = 640;
+        const auto plainRendered = renderBlock(plain, ctx);
+        const auto [plainLeft, plainRight] = inkSpan(*plainRendered, 640);
+        QVERIFY(plainLeft > 150);
+        QVERIFY(plainRight < 490);
+
+        // Same column through the print layout (renderForPrint is what PDF uses).
+        MarkdownEditor editor;
+        editor.setMarkdown(block.text);
+        const auto printed = editor.renderForPrint(640, theme);
+        QCOMPARE(printed.size(), std::size_t(1));
+        const auto [printLeft, printRight] = inkSpan(*printed[0], 640);
+        QVERIFY(printLeft < 40);
+        QVERIFY(printRight > 600);
+
+        // Styled HTML uses the theme's content width; an unstyled page has no measure.
+        const QList<Block> blocks = blocksFromMarkdown(block.text + QLatin1Char('\n'));
+        const QString styled = exportToHtml(blocks, theme, QStringLiteral("M"), QString());
+        HtmlOptions bare;
+        bare.styled = false;
+        const QString unstyled = exportToHtml(blocks, theme, QStringLiteral("M"), QString(), bare);
+        QRegularExpression widthRe(QStringLiteral("width=\"([0-9.]+)\""));
+        const auto styledWidth = widthRe.match(styled);
+        const auto bareWidth = widthRe.match(unstyled);
+        QVERIFY(styledWidth.hasMatch() && bareWidth.hasMatch());
+        const double pxPerEm = theme.fontSize * 1.2;
+        const double columnEm = std::floor(theme.maxWidth / pxPerEm / 0.5 + 1e-6) * 0.5;
+        const double expected = (columnEm + 0.2) * pxPerEm; // 0.1em SVG padding on each side
+        QVERIFY2(std::abs(styledWidth.captured(1).toDouble() - expected) < 0.1,
+                 qPrintable(QStringLiteral("svg %1, expected %2")
+                                .arg(styledWidth.captured(1), QString::number(expected, 'f', 3))));
+        QVERIFY(bareWidth.captured(1).toDouble() < expected / 2.0);
+    }
+
+    void newMathConstructs()
+    {
+        const QStringList sources = {
+            QStringLiteral("\\text{if $x>0$ then $y=\\frac{1}{x}$}"),
+            QStringLiteral("\\begin{cases*} 1 & if $x$ is odd \\\\ 0 & otherwise \\end{cases*}"),
+            QStringLiteral("\\begin{CD} A @>f>> B \\\\ @VgVV @VVhV \\\\ C @>>k> D \\end{CD}"),
+            QStringLiteral("\\ketbra{\\psi}{\\phi}"),
+            QStringLiteral("\\splitfrac{a+b+c}{+d+e}"),
+            QStringLiteral("\\adjustlimits\\lim_{n\\to\\infty} \\sup_{p\\ge n} a_p"),
+            QStringLiteral("\\cancel{x+y}"),
+        };
+        for (const QString &src : sources) {
+            const auto f = math::typesetEm(src, true);
+            QVERIFY2(f && !f->hasErrors() && !f->hasFatalError() && f->width() > 0, qPrintable(src));
+        }
+
+        QFile file(QStringLiteral(OT_TEST_DATA "/math-showcase.md"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        int mathBlocks = 0;
+        for (const Block &block : blocksFromMarkdown(QString::fromUtf8(file.readAll()))) {
+            if (block.kind != BlockKind::MathBlock)
+                continue;
+            ++mathBlocks;
+            const MathInfo info = mathInfo(block.text);
+            const QString latex = block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();
+            const auto f = math::typesetEm(latex, true);
+            QVERIFY2(f && !f->hasErrors() && f->width() > 0, qPrintable(latex.left(80)));
+        }
+        QVERIFY(mathBlocks >= 5);
+    }
 };
 
 QTEST_MAIN(TestMath)
