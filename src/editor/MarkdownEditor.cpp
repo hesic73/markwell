@@ -3418,7 +3418,7 @@ void paintDecorations(QPainter &painter, const RenderedBlock &block, const Edito
         case Decoration::Bullet: {
             if (!foreground)
                 break;
-            const int style = decoration.level % 3;
+            const int style = decoration.level;
             if (style == 0) {
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(theme.text);
@@ -3446,7 +3446,20 @@ void paintDecorations(QPainter &painter, const RenderedBlock &block, const Edito
             if (!foreground)
                 break;
             const QRectF box = rect.adjusted(0.5, 0.5, -0.5, -0.5);
-            if (decoration.checked) {
+            if (theme.squareCheckboxes) {
+                // Night's: an outlined square, ticked in the text's colour.
+                painter.setPen(QPen(theme.text, 1));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawRect(box.adjusted(1, 1, -1, -1));
+                if (decoration.checked) {
+                    QPainterPath tick;
+                    tick.moveTo(box.left() + box.width() * 0.28, box.top() + box.height() * 0.5);
+                    tick.lineTo(box.left() + box.width() * 0.45, box.top() + box.height() * 0.7);
+                    tick.lineTo(box.left() + box.width() * 0.75, box.top() + box.height() * 0.28);
+                    painter.setPen(QPen(theme.text, std::max(1.0, 1.3 * zoom), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                    painter.drawPath(tick);
+                }
+            } else if (decoration.checked) {
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(theme.dark ? theme.link : QColor(0x00, 0x75, 0xff));
                 painter.drawRoundedRect(box, 2.5 * zoom, 2.5 * zoom);
@@ -3486,8 +3499,20 @@ void paintDecorations(QPainter &painter, const RenderedBlock &block, const Edito
             }
             break;
         }
-        case Decoration::FootnoteLabel:
-        case Decoration::BackLink:
+        case Decoration::CodeSpan:
+            // Inline code: a box hugging the text, not the whole line.
+            if (!foreground) {
+                painter.setPen(QPen(theme.inlineCodeBorder, 1));
+                painter.setBrush(theme.inlineCodeBackground);
+                painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 3 * zoom, 3 * zoom);
+            }
+            break;
+        case Decoration::Pill:
+            if (!foreground) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(theme.footnoteBackground);
+                painter.drawRoundedRect(rect, 3 * zoom, 3 * zoom);
+            }
             break;
         }
     }
@@ -3837,6 +3862,18 @@ void MarkdownEditor::mousePressEvent(QMouseEvent *event)
                 return;
             }
         }
+        // Clicking a picture shows its source with the description selected, as in Typora.
+        Segment alt;
+        if (!(event->modifiers() & Qt::ShiftModifier) && imageDescriptionAt(index, local, alt)) {
+            m_anchor = {index, alt.start};
+            m_caret = {index, alt.end};
+            m_dragging = false;
+            m_clickCount = 1;
+            m_lastClick.restart();
+            m_lastClickPos = point;
+            updateCaret();
+            return;
+        }
         const bool near = (point - m_lastClickPos).manhattanLength() < QApplication::startDragDistance() * 2;
         if (m_clickCount == 2 && near && m_lastClick.elapsed() < QApplication::doubleClickInterval()) {
             // Third click: the whole block.
@@ -3866,6 +3903,49 @@ void MarkdownEditor::mousePressEvent(QMouseEvent *event)
         if (!hasSelection() || pos < from || to < pos)
             moveCaret(pos, false);
     }
+}
+
+bool MarkdownEditor::imageDescriptionAt(int index, const QPointF &local, Segment &description)
+{
+    const Block &block = m_blocks[index];
+    if (!block.text.contains(QLatin1String("![")))
+        return false;
+    RenderedBlock *r = render(index);
+    const int hit = r->doc->documentLayout()->hitTest(local - r->docOffset, Qt::ExactHit);
+    if (hit < 0)
+        return false;
+    // The hit is the picture's position or the one after it, by which half was clicked.
+    int picture = -1;
+    for (const int position : {hit, hit - 1}) {
+        if (position < 0)
+            continue;
+        const QTextBlock textBlock = r->doc->findBlock(position);
+        for (QTextBlock::iterator it = textBlock.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            if (position >= fragment.position() && position < fragment.position() + fragment.length()
+                && fragment.charFormat().isImageFormat())
+                picture = position;
+        }
+        if (picture >= 0)
+            break;
+    }
+    if (picture < 0)
+        return false;
+    const int source = r->toSource(picture);
+    const ContentMap map = contentMap(block);
+    std::function<bool(const QList<InlineNode> &)> find = [&](const QList<InlineNode> &nodes) {
+        for (const InlineNode &node : nodes) {
+            // Shown, the picture stands after its source; otherwise for all of it.
+            if (node.type == InlineType::Image && (map.map(node.start) == source || map.map(node.end) == source)) {
+                description = {map.map(node.innerStart), map.map(node.innerEnd)};
+                return true;
+            }
+            if (find(node.children))
+                return true;
+        }
+        return false;
+    };
+    return find(cachedInline(map.text, &m_references));
 }
 
 void MarkdownEditor::mouseDoubleClickEvent(QMouseEvent *event)

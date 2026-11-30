@@ -143,6 +143,17 @@ private:
     std::function<void()> m_decorate;
     /// Newlines of the block text that start a new paragraph, with its format.
     QHash<int, QTextBlockFormat> m_breaks;
+    /// Stretches of the document drawn on a box of their own (inline code, footnote numbers).
+    struct Box {
+        int from = 0;
+        int to = 0;
+        Decoration::Type type = Decoration::CodeSpan;
+        QFont font;
+    };
+    QList<Box> m_boxes;
+    /// A paragraph holding one picture and nothing else; it is centred.
+    bool m_loneImage = false;
+    bool m_inTable = false;
 
     bool active() const { return m_context.caret >= 0; }
 
@@ -205,7 +216,8 @@ private:
         mono.setItalic(base.italic());
         format.setFont(mono);
         format.setFontFixedPitch(true);
-        format.setBackground(m_theme.inlineCodeBackground);
+        // The ground is a box drawn around the text (see m_boxes), not the line's whole height.
+        format.clearBackground();
         format.setForeground(m_theme.inlineCodeText);
         return format;
     }
@@ -397,7 +409,10 @@ private:
                 break;
             }
             case InlineType::Code: {
-                const QTextCharFormat code = codeFormat(format);
+                QTextCharFormat code = codeFormat(format);
+                // Table cells paint their own ground, over any box: there the code keeps a plain background.
+                if (m_inTable)
+                    code.setBackground(m_theme.inlineCodeBackground);
                 int from = node.innerStart;
                 int to = node.innerEnd;
                 // "`` `x` ``": one space inside each end is padding, not code.
@@ -407,11 +422,14 @@ private:
                     ++from;
                     --to;
                 }
+                const int boxStart = m_cursor.position();
                 if (shown)
                     content(map, node.start, node.innerStart, markerFormat(code));
                 content(map, from, to, code);
                 if (shown)
                     content(map, node.innerEnd, node.end, markerFormat(code));
+                if (!m_inTable)
+                    m_boxes.append({boxStart, m_cursor.position(), Decoration::CodeSpan, code.font()});
                 break;
             }
             case InlineType::Math: {
@@ -450,16 +468,28 @@ private:
                     content(map, node.start, node.innerStart, markerFormat(format));
                 inlineNodes(map, node.children, link, caret);
                 if (shown)
-                    content(map, node.innerEnd, node.end, markerFormat(format));
+                    linkTail(map, node, format);
                 break;
             }
             case InlineType::Image: {
                 const QString alt = plainText(map.text, node.children);
                 if (shown) {
-                    content(map, node.start, node.end, markerFormat(format));
+                    // The source in monospace, as Typora shows it, the description in the text's colour.
+                    QTextCharFormat mono = codeFormat(format);
+                    content(map, node.start, node.innerStart, markerFormat(mono));
+                    mono.setForeground(m_theme.text);
+                    content(map, node.innerStart, node.innerEnd, mono);
+                    content(map, node.innerEnd, node.end, markerFormat(mono));
                     const int at = map.map(node.end);
                     const int before = int(m_out.runs.size());
-                    m_cursor.insertText(QString(LineSeparator), format);
+                    if (m_loneImage) {
+                        // A picture alone in its paragraph stays centred under its source.
+                        QTextBlockFormat centred = m_cursor.blockFormat();
+                        centred.setAlignment(Qt::AlignHCenter);
+                        m_cursor.insertBlock(centred, format);
+                    } else {
+                        m_cursor.insertText(QString(LineSeparator), format);
+                    }
                     addRun(m_cursor.position() - 1, 1, at, 0, true);
                     image(node.target, alt, QString(), format, at, at);
                     if (m_out.runs.size() > before + 1) {
@@ -503,15 +533,61 @@ private:
                 if (shown) {
                     content(map, node.start, node.end, markerFormat(format));
                 } else {
+                    // As Typora: the number raised, in the text's colour, on a grey pill.
                     QTextCharFormat note = linkFormat(format, QStringLiteral("#fn:") + node.target);
+                    note.setForeground(m_theme.text);
                     note.setVerticalAlignment(QTextCharFormat::AlignSuperScript);
                     note.setFontUnderline(false);
-                    atomic(node.target, map.map(node.start), map.map(node.end), note);
+                    const int start = m_cursor.position();
+                    const QChar thin(0x2009);
+                    atomic(thin + node.target + thin, map.map(node.start), map.map(node.end), note);
+                    if (!m_inTable)
+                        m_boxes.append({start, m_cursor.position(), Decoration::Pill, format.font()});
                 }
                 break;
             }
             }
         }
+    }
+
+    /// What follows a link's text while the caret is in it: the target in the
+    /// link's colour, underlined, and the title in italics, as Typora shows them.
+    void linkTail(const ContentMap &map, const InlineNode &node, const QTextCharFormat &format)
+    {
+        const QStringView tail = QStringView(map.text).mid(node.innerEnd, node.end - node.innerEnd);
+        const QTextCharFormat marker = markerFormat(format);
+        const qsizetype url = tail.startsWith(QLatin1String("](")) && !node.target.isEmpty()
+            ? tail.indexOf(node.target, 2)
+            : -1;
+        if (url < 0) {
+            content(map, node.innerEnd, node.end, marker);
+            return;
+        }
+        const int urlStart = node.innerEnd + int(url);
+        const int urlEnd = urlStart + int(node.target.size());
+        content(map, node.innerEnd, urlStart, marker);
+        QTextCharFormat target = marker;
+        target.setForeground(m_theme.link);
+        target.setFontUnderline(true);
+        target.setUnderlineColor(m_theme.link);
+        content(map, urlStart, urlEnd, target);
+        int rest = urlEnd;
+        if (!node.title.isEmpty()) {
+            const qsizetype title = tail.indexOf(node.title, urlEnd - node.innerEnd);
+            if (title > 0) {
+                // The title with its quotes, which are one character on either side.
+                const int titleStart = node.innerEnd + int(title) - 1;
+                const int titleEnd = std::min(node.end, titleStart + int(node.title.size()) + 2);
+                content(map, urlEnd, titleStart, marker);
+                QTextCharFormat italic = format;
+                italic.setFontItalic(true);
+                italic.setAnchor(false);
+                italic.setFontUnderline(false);
+                content(map, titleStart, titleEnd, italic);
+                rest = titleEnd;
+            }
+        }
+        content(map, rest, node.end, marker);
     }
 
     QTextCharFormat styledFormat(const InlineNode &node, QTextCharFormat format) const
@@ -581,7 +657,82 @@ private:
             tableOfContents();
             return;
         }
-        inlineContent(contentMap(m_block), bodyFormat());
+        if (m_block.text.startsWith(QLatin1String("[^"))) {
+            const QList<FootnoteDefinition> definitions = footnoteDefinitions(m_block.text);
+            if (!definitions.isEmpty()) {
+                footnotes(definitions);
+                return;
+            }
+        }
+        const ContentMap map = contentMap(m_block);
+        if (m_block.text.contains(QLatin1String("!["))) {
+            int images = 0;
+            bool other = false;
+            for (const InlineNode &node : cachedInline(map.text, m_context.references)) {
+                if (node.type == InlineType::Image)
+                    ++images;
+                else if (node.type != InlineType::Text || !QStringView(map.text).mid(node.start, node.end - node.start).trimmed().isEmpty())
+                    other = true;
+            }
+            m_loneImage = images == 1 && !other;
+            if (m_loneImage && !active()) {
+                QTextBlockFormat centred = m_cursor.blockFormat();
+                centred.setAlignment(Qt::AlignHCenter);
+                m_cursor.setBlockFormat(centred);
+            }
+        }
+        inlineContent(map, bodyFormat());
+    }
+
+    /// Footnote definitions, as Typora lists them: a muted "[^ 1 ]:" label, the
+    /// text a little smaller, and a link back to the reference.
+    void footnotes(const QList<FootnoteDefinition> &definitions)
+    {
+        const qreal size = std::round(m_fontSize * 0.875);
+        QTextCharFormat text = bodyFormat(m_theme.dark ? m_theme.muted : QColor(0x55, 0x55, 0x55));
+        QFont font = text.font();
+        font.setPixelSize(int(size));
+        text.setFont(font);
+        QTextCharFormat label = markerFormat(text);
+        QTextCharFormat number = text;
+        number.setForeground(m_theme.text);
+        number.setFontWeight(QFont::Bold);
+        const qreal line = std::round(size * m_theme.lineHeight);
+        int previousEnd = 0;
+        for (int i = 0; i < definitions.size(); ++i) {
+            const FootnoteDefinition &definition = definitions[i];
+            QTextBlockFormat format = lineFormat(line);
+            if (i == 0) {
+                m_cursor.setBlockFormat(format);
+            } else {
+                format.setTopMargin(std::round(0.9 * size));
+                m_breaks.insert(definition.lineStart - 1, format);
+                source(previousEnd, definition.lineStart, text);
+            }
+            const bool editing = active() && m_context.caret >= definition.lineStart && m_context.caret <= definition.end;
+            if (editing) {
+                source(definition.lineStart, definition.contentStart, label);
+            } else {
+                const int start = m_cursor.position();
+                m_cursor.insertText(QStringLiteral("[^ "), label);
+                m_cursor.insertText(definition.label, number);
+                m_cursor.insertText(QStringLiteral(" ]:  "), label);
+                addRun(start, m_cursor.position() - start, definition.lineStart, definition.contentStart - definition.lineStart,
+                       true);
+            }
+            ContentMap map;
+            map.text = m_block.text.mid(definition.contentStart, definition.end - definition.contentStart);
+            map.sourceOf.reserve(map.text.size() + 1);
+            for (int at = definition.contentStart; at <= definition.end; ++at)
+                map.sourceOf.append(at);
+            inlineNodes(map, cachedInline(map.text, m_context.references), text,
+                        editing ? m_context.caret - definition.contentStart : -1);
+            const int backStart = m_cursor.position();
+            m_cursor.insertText(QStringLiteral(" "), text);
+            m_cursor.insertText(QStringLiteral("↩"), linkFormat(text, QStringLiteral("#fnref:") + definition.label));
+            addRun(backStart, m_cursor.position() - backStart, definition.end, 0, true);
+            previousEnd = definition.end;
+        }
     }
 
     /// The headings of the document, each a link to its heading, indented by level.
@@ -596,16 +747,24 @@ private:
             top = std::min(top, entry.level);
         const int start = m_cursor.position();
         bool first = !active();
+        // As Typora's: a little smaller than the text, the top level bold, each level further in.
+        QTextCharFormat entryFormat = bodyFormat();
+        QFont font = entryFormat.font();
+        font.setPixelSize(qRound(0.9 * m_fontSize));
+        entryFormat.setFont(font);
+        const qreal lineHeight = std::round(0.9 * m_fontSize * m_theme.lineHeight);
         for (const TocEntry &entry : entries) {
-            QTextBlockFormat line = lineFormat(bodyLineHeight());
-            line.setLeftMargin(std::round(24 * m_zoom) * (entry.level - top));
+            QTextBlockFormat line = lineFormat(lineHeight);
+            line.setLeftMargin(std::round(29 * m_zoom) * (entry.level - top));
             if (first)
                 m_cursor.setBlockFormat(line);
             else
                 m_cursor.insertBlock(line);
             first = false;
-            QTextCharFormat link = linkFormat(bodyFormat(), QLatin1Char('#') + entry.title);
+            QTextCharFormat link = linkFormat(entryFormat, QLatin1Char('#') + entry.title);
             link.setFontUnderline(false);
+            if (entry.level == top)
+                link.setFontWeight(QFont::Bold);
             m_cursor.insertText(entry.title.isEmpty() ? QStringLiteral(" ") : entry.title, link);
         }
         if (entries.isEmpty()) {
@@ -676,7 +835,9 @@ private:
                 mark.rect = QRectF(indent - std::round(6 * m_zoom) - width, baseline - metrics.ascent(), width,
                                    metrics.ascent());
             } else {
-                const qreal size = std::max<qreal>(4, std::round(metrics.xHeight() * 0.62));
+                // Typora's (the browser's) bullets: a disc, then a circle of about 7px, then a 6px square.
+                mark.level = m_theme.squareBullets ? 2 : depth % 3;
+                const qreal size = std::max<qreal>(4, std::round((mark.level == 1 ? 7 : 6) * m_zoom));
                 const qreal centreY = baseline - metrics.xHeight() / 2.0;
                 mark.type = Decoration::Bullet;
                 mark.rect = QRectF(indent - std::round(15 * m_zoom) - size / 2.0, centreY - size / 2.0, size, size);
@@ -943,6 +1104,12 @@ private:
 
     void table()
     {
+        m_inTable = true;
+        tableBody();
+    }
+
+    void tableBody()
+    {
         setDocWidth(0, 0);
         const TableInfo info = tableInfo(m_block.text);
         const int columns = std::max(1, info.columns);
@@ -1070,6 +1237,50 @@ private:
             m_out.height = std::ceil(m_out.docOffset.y() + docHeight + m_bottomPad);
         if (m_decorate)
             m_decorate();
+        for (const Box &box : std::as_const(m_boxes))
+            addBoxes(box);
+    }
+
+    /// The boxes behind a stretch of text, one for each line it is on. They
+    /// hug the text (Typora's inline code is about 18px tall in 26px lines)
+    /// and stand a little out on either side.
+    void addBoxes(const Box &box)
+    {
+        if (box.to <= box.from)
+            return;
+        QTextDocument *doc = m_out.doc.get();
+        const QFontMetricsF metrics(box.font);
+        const qreal padX = std::round(2 * m_zoom);
+        for (QTextBlock block = doc->findBlock(box.from); block.isValid() && block.position() < box.to;
+             block = block.next()) {
+            const QTextLayout *layout = block.layout();
+            if (!layout)
+                continue;
+            const QPointF origin = layoutOrigin(doc, block) + m_out.docOffset;
+            for (int i = 0; i < layout->lineCount(); ++i) {
+                const QTextLine line = layout->lineAt(i);
+                const int lineStart = block.position() + line.textStart();
+                const int from = std::max(box.from, lineStart);
+                const int to = std::min(box.to, lineStart + line.textLength());
+                if (from >= to)
+                    continue;
+                const qreal x1 = line.cursorToX(from - block.position());
+                const qreal x2 = line.cursorToX(to - block.position());
+                const qreal baseline = origin.y() + line.y() + line.ascent();
+                Decoration decoration;
+                decoration.type = box.type;
+                if (box.type == Decoration::Pill) {
+                    // Around the raised number: from the top of the text to about its x-height.
+                    decoration.rect = QRectF(origin.x() + std::min(x1, x2), baseline - metrics.ascent(), std::abs(x2 - x1),
+                                             metrics.ascent() - metrics.xHeight() * 0.35);
+                } else {
+                    const qreal padY = std::round(2 * m_zoom);
+                    decoration.rect = QRectF(origin.x() + std::min(x1, x2) - padX, baseline - metrics.ascent() - padY,
+                                             std::abs(x2 - x1) + 2 * padX, metrics.ascent() + metrics.descent() + 2 * padY);
+                }
+                m_out.decorations.prepend(decoration);
+            }
+        }
     }
 };
 
@@ -1332,6 +1543,7 @@ HeightEstimator::HeightEstimator(const EditorTheme &theme, qreal width, qreal zo
     // Ordinary prose, for the average width of a character.
     static const QString sample = QStringLiteral("The quick brown fox jumps over the lazy dog, 0123456789. ");
     m_bodyLine = std::round(m_fontSize * theme.lineHeight);
+    m_tocLine = std::round(0.9 * m_fontSize * theme.lineHeight);
     m_bodyChar = QFontMetricsF(theme.bodyFont(zoom)).horizontalAdvance(sample) / sample.size();
     const QFont mono = theme.monoFont(zoom);
     m_monoLine = codeLineHeight(theme, zoom);
@@ -1391,7 +1603,7 @@ qreal HeightEstimator::estimate(const Block &block, int listDepth, int tocEntrie
     switch (block.kind) {
     case BlockKind::Paragraph:
         if (isTableOfContents(block))
-            return std::ceil(std::max(1, tocEntries) * m_bodyLine);
+            return std::ceil(std::max(1, tocEntries) * m_tocLine);
         return std::ceil(textHeight(text, m_width));
     case BlockKind::Html:
         return std::ceil(textHeight(text, m_width));

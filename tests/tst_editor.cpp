@@ -1,4 +1,5 @@
 #include "EditorOverlays.h"
+#include "ImageStore.h"
 #include "MarkdownEditor.h"
 
 #include <QApplication>
@@ -441,6 +442,71 @@ private slots:
         QCOMPARE(cursor.charFormat().foreground().color(), theme.texCommand);
         cursor.setPosition(r->toDoc(9));
         QCOMPARE(cursor.charFormat().foreground().color(), theme.texBrace);
+    }
+
+    void loneImageCentredAndClickSelectsDescription()
+    {
+        const EditorTheme theme = EditorTheme::github();
+        ImageStore images;
+        RenderContext context;
+        context.theme = &theme;
+        context.width = 600;
+        context.images = &images;
+        context.baseDir = QStringLiteral(OT_TEST_DATA);
+        Block block;
+        block.text = QStringLiteral("![alt text](sample.png)");
+        const auto r = renderBlock(block, context);
+        QVERIFY(r->hasImages && !r->waitingForImages);
+        const qreal left = r->caretRect(0).left();
+        const qreal right = r->caretRect(int(block.text.size())).left();
+        QVERIFY2(std::abs((left + right) / 2 - 300) < 2, qPrintable(QStringLiteral("%1..%2").arg(left).arg(right)));
+
+        auto e = make(QStringLiteral("para\n\n![alt text](sample.png)\n\nafter\n"));
+        e->setBaseDir(QStringLiteral(OT_TEST_DATA));
+        e->show();
+        QVERIFY(QTest::qWaitForWindowExposed(e.get()));
+        bool selected = false;
+        for (int y = 0; y < 400 && !selected; y += 6) {
+            QTest::mouseClick(e->viewport(), Qt::LeftButton, {}, QPoint(e->viewport()->width() / 2, y));
+            selected = e->hasSelection();
+        }
+        QVERIFY(selected);
+        QCOMPARE(e->selectedMarkdown(), QStringLiteral("alt text"));
+        QCOMPARE(e->caret().block, 1);
+    }
+
+    void inlineCodeBoxesAndFootnotes()
+    {
+        const EditorTheme theme = EditorTheme::github();
+        RenderContext context;
+        context.theme = &theme;
+        context.width = 600;
+        Block block;
+        block.text = QStringLiteral("a `code` b[^1]");
+        auto r = renderBlock(block, context);
+        QList<QRectF> code;
+        QList<QRectF> pills;
+        for (const Decoration &decoration : r->decorations) {
+            if (decoration.type == Decoration::CodeSpan)
+                code.append(decoration.rect);
+            else if (decoration.type == Decoration::Pill)
+                pills.append(decoration.rect);
+        }
+        // A box around the code, shorter than the line, a pill behind the footnote number.
+        QCOMPARE(code.size(), 1);
+        const qreal line = std::round(theme.fontSize * theme.lineHeight);
+        QVERIFY(code[0].height() < line - 4 && code[0].height() > theme.fontSize);
+        QVERIFY(code[0].left() < r->caretRect(3).left() && code[0].right() > r->caretRect(7).left());
+        QCOMPARE(pills.size(), 1);
+
+        // Definitions: Typora's "[^ 1 ]:" label and a link back.
+        block.text = QStringLiteral("[^1]: First.\n[^2]: Second.");
+        r = renderBlock(block, context);
+        const QString shown = r->doc->toPlainText();
+        QVERIFY2(shown.contains(QStringLiteral("[^ 1 ]:")) && shown.contains(QStringLiteral("[^ 2 ]:")), qPrintable(shown));
+        QCOMPARE(shown.count(QChar(0x21a9)), 2);
+        QCOMPARE(r->doc->blockCount(), 2);
+        QCOMPARE(r->toDoc(block.text.indexOf(QLatin1String("Second"))), shown.indexOf(QLatin1String("Second")));
     }
 
     void countsMatchTypora()

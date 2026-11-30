@@ -29,7 +29,7 @@ struct Run {
 };
 
 struct Decoration {
-    enum Type { CodeBox, MathBox, MathSource, QuoteBar, Rule, HeadingRule, Bullet, Number, Checkbox, Label, FootnoteLabel, BackLink };
+    enum Type { CodeBox, MathBox, MathSource, QuoteBar, Rule, HeadingRule, Bullet, Number, Checkbox, Label, CodeSpan, Pill };
     Type type = CodeBox;
     QRectF rect;
     QString text;
@@ -134,6 +134,7 @@ private:
     qreal m_quoteIndent = 19;
     qreal m_codePadX = 13;
     qreal m_codePadY = 8;
+    qreal m_tocLine = 23;
     qreal m_headingLine[7] = {};
     qreal m_headingChar[7] = {};
     qreal m_headingPad[7] = {};

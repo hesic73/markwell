@@ -334,6 +334,9 @@ private:
     void collectReferences();
     int parentIndent(int index) const;
     void applyPreedit(RenderedBlock *render);
+    /// Whether a point of a block (in its coordinates) is on a picture, and the
+    /// source range of the picture's description if so.
+    bool imageDescriptionAt(int index, const QPointF &local, Segment &description);
 
     // Positions
     Pos clamp(Pos pos, bool forward = true) const;
