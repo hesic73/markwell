@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "MarkdownEditor.h"
+#include "QuickOpen.h"
 #include "WordCountPopover.h"
 
 #include <QHash>
@@ -72,6 +73,15 @@ private:
     void open();
     void openFolder();
     void openFolderPath(const QString &path);
+    void openQuickly();
+    void openQuickPath(const QString &path);
+    QList<QuickOpenCandidate> quickOpenCandidates() const;
+    void reopenWithEncoding(const QString &codec);
+    void moveTo();
+    void saveAll();
+    void deleteDocument();
+    void revealInSidebar();
+    void openFileLocation();
     bool save();
     bool saveAs();
     bool writeFile(const QString &path);
@@ -79,6 +89,7 @@ private:
     void reloadFromDisk();
     void addRecent(const QString &path);
     void rebuildRecent();
+    QString suggestedSavePath() const;
     /// Asks where, then exports: "pdf", "html" or "html-plain".
     void exportAs(const QString &format);
     bool exportTo(const QString &format, const QString &path);
@@ -104,6 +115,12 @@ private:
     void setSidebarVisible(bool visible);
     void setOutlineShown(bool outline);
     void setSourceMode(bool on);
+    void setLineEnding(bool crlf);
+    void setAlwaysOnTop(bool on);
+    void cycleWindow(int delta);
+    void openLinkAtCaret();
+    void copyLinkAddress();
+    void removeLinkAtCaret();
     void updateTitle();
     void updateOutline();
     /// Selects the heading the caret is under.
@@ -168,7 +185,9 @@ private:
     QWidget *m_footer = nullptr;
     QToolButton *m_sidebarButton = nullptr;
     QToolButton *m_sourceButton = nullptr;
+    QToolButton *m_exitSource = nullptr;
     QToolButton *m_countButton = nullptr;
+    QuickOpenPopup *m_quickOpen = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_tableMenu = nullptr;
     QHash<QString, QAction *> m_actions;
@@ -181,6 +200,7 @@ private:
     QAction *m_typewriterAction = nullptr;
     QAction *m_autosaveAction = nullptr;
     QAction *m_statusAction = nullptr;
+    QAction *m_onTopAction = nullptr;
     QTimer m_outlineTimer;
     QTimer m_countTimer;
     QTimer m_autosaveTimer;
@@ -190,6 +210,10 @@ private:
     QString m_lastExportFormat;
     /// The document's line endings, kept when saving.
     bool m_crlf = false;
+    /// Codec last used to read the file; the Reopen menu checks it.
+    QString m_encoding = QStringLiteral("UTF-8");
+    /// Sidebar visibility to put back when source mode ends. Source mode hides it.
+    bool m_sidebarBeforeSource = true;
 };
 
 } // namespace ot

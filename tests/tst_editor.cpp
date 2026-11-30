@@ -1,12 +1,16 @@
 #include "EditorOverlays.h"
 #include "ImageStore.h"
 #include "MarkdownEditor.h"
+#include "QuickOpen.h"
+#include "SourceEditor.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QFile>
 #include <QMenu>
+#include <QTextBlock>
 #include <QTextCursor>
+#include <QTextFragment>
 #include <QTest>
 
 using namespace ot;
@@ -29,6 +33,28 @@ QList<BlockKind> kinds(const MarkdownEditor &editor)
     for (const Block &block : editor.blocks())
         out.append(block.kind);
     return out;
+}
+
+qreal renderedImageWidth(const QString &markdown)
+{
+    const EditorTheme theme = EditorTheme::github();
+    ImageStore images;
+    RenderContext context;
+    context.theme = &theme;
+    context.width = 600;
+    context.images = &images;
+    context.baseDir = QStringLiteral(OT_TEST_DATA);
+    Block block;
+    block.kind = BlockKind::Html;
+    block.text = markdown;
+    const auto rendered = renderBlock(block, context);
+    for (QTextBlock text = rendered->doc->begin(); text != rendered->doc->end(); text = text.next()) {
+        for (QTextBlock::iterator it = text.begin(); !it.atEnd(); ++it) {
+            if (it.fragment().charFormat().isImageFormat())
+                return it.fragment().charFormat().toImageFormat().width();
+        }
+    }
+    return 0;
 }
 
 } // namespace
@@ -607,6 +633,147 @@ private slots:
         const QString source = QStringLiteral("---\ntitle: t\n---\n\n# H\n\ntext  \nmore\n\n* a\n* b\n\n    code\n\n<div>x</div>\n");
         auto e = make(source);
         QCOMPARE(e->markdown(), source);
+    }
+
+    void imagePathFollowsRelativePreference()
+    {
+        auto e = make();
+        e->setBaseDir(QStringLiteral("/tmp/docs"));
+        e->setPreferRelativeImagePaths(false);
+        e->insertImage(QStringLiteral("/tmp/docs/pic.png"));
+        QCOMPARE(e->markdown(), QStringLiteral("![pic](/tmp/docs/pic.png)\n"));
+        e->setMarkdown(QString());
+        e->setPreferRelativeImagePaths(true);
+        e->insertImage(QStringLiteral("/tmp/docs/pic.png"));
+        QCOMPARE(e->markdown(), QStringLiteral("![pic](pic.png)\n"));
+    }
+
+    void imageZoomAndSize()
+    {
+        const qreal natural = renderedImageWidth(QStringLiteral("<img src=\"sample.png\" alt=\"s\">"));
+        QCOMPARE(natural, 120.0);
+        const qreal zoomed = renderedImageWidth(QStringLiteral("<img src=\"sample.png\" alt=\"s\" style=\"zoom:50%;\">"));
+        QCOMPARE(zoomed, 60.0);
+        const qreal wide = renderedImageWidth(QStringLiteral("<img src=\"sample.png\" alt=\"s\" width=\"40\">"));
+        QCOMPARE(wide, 40.0);
+        const qreal tall = renderedImageWidth(QStringLiteral("<img src=\"sample.png\" alt=\"s\" height=\"20\">"));
+        QCOMPARE(tall, 30.0); // 120 * 20/80, the aspect kept
+    }
+
+    void editingCommands()
+    {
+        auto e = make(QStringLiteral("one two\n"));
+        e->setCaret({0, 5});
+        e->selectWord();
+        QCOMPARE(e->selectedMarkdown(), QStringLiteral("two"));
+        e->selectLine();
+        QCOMPARE(e->selectedMarkdown(), QStringLiteral("one two"));
+        e->setCaret({0, 0});
+        e->deleteWord();
+        QCOMPARE(e->markdown(), QStringLiteral(" two\n"));
+        e->toggleComment();
+        QVERIFY(e->markdown().contains(QStringLiteral("<!--")));
+        e->setMarkdown(QStringLiteral("hello\n"));
+        e->setCaret({0, 0}, {0, 5});
+        e->toggleComment();
+        QCOMPARE(e->markdown(), QStringLiteral("<!-- hello -->\n"));
+        e->setCaret({0, 0}, {0, int(e->blocks().first().text.size())});
+        e->toggleComment();
+        QCOMPARE(e->markdown(), QStringLiteral("hello\n"));
+
+        e->setMarkdown(QStringLiteral("hello\n"));
+        e->insertAlert(QStringLiteral("NOTE"));
+        QCOMPARE(e->markdown(), QStringLiteral("> [!NOTE]\n> hello\n"));
+        e->insertAlert(QStringLiteral("TIP"));
+        QVERIFY(e->markdown().startsWith(QStringLiteral("> [!TIP]\n")));
+
+        e->setMarkdown(QStringLiteral("buy milk\n"));
+        e->setTaskStatus(1);
+        QCOMPARE(e->markdown(), QStringLiteral("- [x] buy milk\n"));
+        e->setTaskStatus(0);
+        QCOMPARE(e->markdown(), QStringLiteral("- [ ] buy milk\n"));
+        e->setTaskStatus(-1);
+        QCOMPARE(e->markdown(), QStringLiteral("- [x] buy milk\n"));
+
+        e->setMarkdown(QStringLiteral("see [hi](http://example.com) now\n"));
+        e->setCaret({0, 6});
+        QCOMPARE(e->linkAddressAtCaret(), QStringLiteral("http://example.com"));
+        e->removeLink();
+        QCOMPARE(e->markdown(), QStringLiteral("see hi now\n"));
+    }
+
+    void quickOpenFilter()
+    {
+        const QList<QuickOpenCandidate> files = {
+            {QStringLiteral("/doc/test.md"), true},
+            {QStringLiteral("/doc/notes.md"), true},
+            {QStringLiteral("/doc/readme.md"), false},
+            {QStringLiteral("/other/draft.md"), false},
+            {QStringLiteral("/doc/test.md"), false},
+            {QStringLiteral("/doc/ab.md"), false},
+            {QStringLiteral("/doc/a-b.md"), false},
+        };
+        const QList<QuickOpenMatch> all = filterQuickOpen(files, QString());
+        QCOMPARE(all.size(), 6);
+        QCOMPARE(all.at(0).name, QStringLiteral("test.md"));
+        QVERIFY(all.at(0).recent);
+        QCOMPARE(all.at(0).directory, QStringLiteral("doc/"));
+        QCOMPARE(all.at(1).name, QStringLiteral("notes.md"));
+        QCOMPARE(all.at(2).name, QStringLiteral("a-b.md"));
+        QCOMPARE(all.at(3).name, QStringLiteral("ab.md"));
+
+        const QList<QuickOpenMatch> exact = filterQuickOpen(files, QStringLiteral("TEST"));
+        QCOMPARE(exact.first().name, QStringLiteral("test.md"));
+
+        const QList<QuickOpenMatch> fuzzy = filterQuickOpen(files, QStringLiteral("nt"));
+        QCOMPARE(fuzzy.first().name, QStringLiteral("notes.md"));
+
+        const QList<QuickOpenMatch> substring = filterQuickOpen(files, QStringLiteral("ab"));
+        QCOMPARE(substring.first().name, QStringLiteral("ab.md"));
+        QCOMPARE(substring.at(1).name, QStringLiteral("a-b.md"));
+        QVERIFY(substring.first().score > substring.at(1).score);
+
+        QVERIFY(filterQuickOpen(files, QStringLiteral("zzz")).isEmpty());
+    }
+
+    void sourceModeStyle()
+    {
+        SourceEditor editor;
+        editor.resize(1200, 700);
+        editor.show();
+        QString text;
+        for (int i = 1; i <= 12; ++i)
+            text += QStringLiteral("line %1\n").arg(i);
+        text += QStringLiteral("# Hello\n\nplain\n\n`code`\n");
+        editor.setMarkdown(text);
+        QApplication::processEvents();
+        QVERIFY(editor.document()->defaultFont().styleHint() != QFont::Monospace);
+        QCOMPARE(editor.horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        QWidget *gutter = editor.findChild<QWidget *>(QStringLiteral("sourceGutter"));
+        QVERIFY(gutter);
+        QVERIFY(gutter->width() >= 30);
+
+        bool pink = false;
+        bool monoHash = false;
+        for (QTextBlock block = editor.document()->begin(); block != editor.document()->end(); block = block.next()) {
+            if (!block.text().startsWith(QLatin1Char('#')))
+                continue;
+            for (const QTextLayout::FormatRange &range : block.layout()->formats()) {
+                if (range.format.foreground().color() == QColor(0xd9, 0x4f, 0x8a))
+                    pink = true;
+                if (range.start == 0 && range.format.font().styleHint() == QFont::Monospace)
+                    monoHash = true;
+            }
+        }
+        QVERIFY(pink);
+        QVERIFY(monoHash);
+
+        editor.setCaretOffset(0);
+        editor.selectWord();
+        QCOMPARE(editor.textCursor().selectedText(), QStringLiteral("line"));
+        editor.setCaretOffset(0);
+        editor.toggleComment();
+        QVERIFY(editor.toPlainText().startsWith(QStringLiteral("<!--  -->")));
     }
 };
 

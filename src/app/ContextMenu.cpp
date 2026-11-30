@@ -7,6 +7,7 @@
 #include "Inline.h"
 #include "MainWindow.h"
 #include "MarkdownEditor.h"
+#include "SourceEditor.h"
 #include "MathRenderer.h"
 #include "MenuStyle.h"
 
@@ -381,19 +382,37 @@ void MainWindow::fillContextMenu(QMenu *menu, const QPoint &point)
 
 void MainWindow::copyAsPlainText()
 {
-    if (!m_editor->hasSelection())
-        return;
+    QString markdown;
+    if (isSourceMode()) {
+        if (!m_source->textCursor().hasSelection())
+            return;
+        markdown = m_source->textCursor().selectedText();
+        markdown.replace(QChar(0x2029), QLatin1Char('\n'));
+    } else {
+        if (!m_editor->hasSelection())
+            return;
+        markdown = m_editor->selectedMarkdown();
+    }
     QTextDocument document;
-    document.setHtml(markdownToHtml(m_editor->selectedMarkdown(), m_theme));
+    document.setHtml(markdownToHtml(markdown, m_theme));
     QApplication::clipboard()->setText(document.toPlainText());
 }
 
 void MainWindow::copyAsHtmlCode()
 {
-    if (!m_editor->hasSelection())
-        return;
+    QString markdown;
+    if (isSourceMode()) {
+        if (!m_source->textCursor().hasSelection())
+            return;
+        markdown = m_source->textCursor().selectedText();
+        markdown.replace(QChar(0x2029), QLatin1Char('\n'));
+    } else {
+        if (!m_editor->hasSelection())
+            return;
+        markdown = m_editor->selectedMarkdown();
+    }
     // The markup alone, as text to paste into a page's source.
-    QString html = markdownToHtml(m_editor->selectedMarkdown(), m_theme);
+    QString html = markdownToHtml(markdown, m_theme);
     const qsizetype start = html.indexOf(QLatin1String("<body>"));
     const qsizetype end = html.lastIndexOf(QLatin1String("</body>"));
     if (start >= 0 && end > start)

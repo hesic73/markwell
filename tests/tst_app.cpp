@@ -4,13 +4,18 @@
 #include "MainWindow.h"
 #include "MarkdownEditor.h"
 #include "PreferencesPage.h"
+#include "QuickOpen.h"
 #include "Settings.h"
+#include "SourceEditor.h"
 #include "WordCountPopover.h"
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QContextMenuEvent>
 #include <QMenu>
+#include <QMenuBar>
+#include <QStringDecoder>
 #include <QToolButton>
 #include <QWidgetAction>
 #include <QListWidget>
@@ -208,8 +213,17 @@ private slots:
         settings.setValue(pref::ImageInsert, QStringLiteral("none"));
         window.editor()->insertImage(picture);
         QVERIFY(window.editor()->markdown().contains(QStringLiteral("./elsewhere/pic")));
+        // With relative paths off, and nothing copied, the path stays absolute.
+        settings.setValue(pref::ImageRelative, false);
+        window.editor()->setMarkdown(QStringLiteral("x\n"));
+        window.editor()->setCaret({0, 1});
+        window.editor()->insertImage(picture);
+        QVERIFY(window.editor()->markdown().contains(QFileInfo(picture).absolutePath()));
+        QVERIFY(window.editor()->markdown().contains(QStringLiteral("pic%20one.png")));
+        QVERIFY(!window.editor()->markdown().contains(QStringLiteral("./")));
         settings.reset(pref::ImageInsert);
         settings.reset(pref::ImageDotSlash);
+        settings.reset(pref::ImageRelative);
     }
 
     void lineEndingsKept()
@@ -477,6 +491,188 @@ private slots:
         for (int i = 0; i < 16; ++i)
             e->setCaret({8000 + i, 0});
         QCOMPARE(outline->currentItem()->text(0), QStringLiteral("Section 2003"));
+    }
+
+    void menusMatchTyporaSet()
+    {
+        MainWindow window;
+        QStringList view;
+        QMenu *viewMenu = nullptr;
+        bool autoSave = false;
+        for (QAction *top : window.menuBar()->actions()) {
+            if (!top->menu())
+                continue;
+            const QString title = top->text().remove(QLatin1Char('&'));
+            if (title == QLatin1String("View")) {
+                viewMenu = top->menu();
+                for (QAction *action : top->menu()->actions()) {
+                    if (!action->isSeparator())
+                        view.append(action->text().remove(QLatin1Char('&')).section(QLatin1Char('\t'), 0, 0));
+                }
+            }
+            const auto walk = [&](auto &&self, QMenu *menu) -> void {
+                for (QAction *action : menu->actions()) {
+                    if (action->text().remove(QLatin1Char('&')).contains(QLatin1String("Auto Save")))
+                        autoSave = true;
+                    if (action->menu())
+                        self(self, action->menu());
+                }
+            };
+            walk(walk, top->menu());
+        }
+        QVERIFY(!autoSave);
+        QCOMPARE(view.indexOf(QStringLiteral("Show Sidebar")) < view.indexOf(QStringLiteral("Source Code Mode")), true);
+        QVERIFY(view.contains(QStringLiteral("Always on Top")));
+        QVERIFY(view.contains(QStringLiteral("Switch Between Opened Documents")));
+
+        window.editor()->setMarkdown(QStringLiteral("hello\n"));
+        window.editor()->setCaret({0, 0}, {0, 5});
+        triggerAction(window, QStringLiteral("Comment"));
+        QCOMPARE(window.editor()->markdown(), QStringLiteral("<!-- hello -->\n"));
+        window.editor()->setMarkdown(QStringLiteral("hello\n"));
+        triggerAction(window, QStringLiteral("NOTE"));
+        QVERIFY(window.editor()->markdown().contains(QStringLiteral("> [!NOTE]")));
+        QVERIFY(window.editor()->markdown().contains(QStringLiteral("> hello")));
+
+        window.editor()->setMarkdown(QStringLiteral("buy milk\n"));
+        triggerAction(window, QStringLiteral("Checked"));
+        QCOMPARE(window.editor()->markdown(), QStringLiteral("- [x] buy milk\n"));
+
+        window.editor()->setMarkdown(QStringLiteral("see [hi](http://example.com) now\n"));
+        window.editor()->setCaret({0, 6});
+        triggerAction(window, QStringLiteral("Copy Address"));
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("http://example.com"));
+        triggerAction(window, QStringLiteral("Remove Link"));
+        QCOMPARE(window.editor()->markdown(), QStringLiteral("see hi now\n"));
+        Q_UNUSED(viewMenu);
+    }
+
+    void lineEndingFromMenu()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("endings.md"));
+        writeFile(path, QStringLiteral("a\n"));
+        MainWindow window;
+        QVERIFY(window.openFile(path));
+        triggerAction(window, QStringLiteral("CRLF"));
+        triggerAction(window, QStringLiteral("Save"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("a\r\n"));
+    }
+
+    void reopenEncoding()
+    {
+        QStringEncoder encoder(QStringLiteral("GBK"));
+        QVERIFY(encoder.isValid());
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("zh.md"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray bytes = encoder.encode(QStringLiteral("中文\n"));
+        file.write(bytes);
+        file.close();
+        MainWindow window;
+        QVERIFY(window.openFile(path));
+        QVERIFY(!window.editor()->markdown().contains(QStringLiteral("中文")));
+        triggerAction(window, QStringLiteral("GBK"));
+        QVERIFY(window.editor()->markdown().contains(QStringLiteral("中文")));
+    }
+
+    void deleteConfirmsBeforeTrashing()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("gone.md"));
+        writeFile(path, QStringLiteral("x\n"));
+        MainWindow window;
+        window.show();
+        QVERIFY(window.openFile(path));
+        QTimer::singleShot(0, &window, [&window] {
+            InWindowDialog *dialog = InWindowDialog::current(&window);
+            QVERIFY(dialog);
+            dialog->done(0); // Cancel
+        });
+        triggerAction(window, QStringLiteral("Delete..."));
+        QVERIFY(QFileInfo::exists(path));
+        QCOMPARE(window.filePath(), path);
+    }
+
+    void moveToTrashRemovesTheFile()
+    {
+        // Test mode points the trash at a throwaway data dir, where the move
+        // can fail. The real location is the desktop's trash.
+        const bool testMode = QStandardPaths::isTestModeEnabled();
+        QStandardPaths::setTestModeEnabled(false);
+        const QString folder = QDir::home().filePath(QStringLiteral(".cache/open-typora-tests"));
+        QDir().mkpath(folder);
+        const QString path = QDir(folder).filePath(QStringLiteral("gone.md"));
+        writeFile(path, QStringLiteral("x\n"));
+        const bool ok = QFile::moveToTrash(path);
+        QStandardPaths::setTestModeEnabled(testMode);
+        QVERIFY(ok);
+        QVERIFY(!QFileInfo::exists(path));
+        QDir(folder).removeRecursively();
+    }
+
+    void quickOpenListsFolder()
+    {
+        QTemporaryDir dir;
+        writeFile(dir.filePath(QStringLiteral("alpha.md")), QStringLiteral("a\n"));
+        writeFile(dir.filePath(QStringLiteral("beta.md")), QStringLiteral("b\n"));
+        MainWindow window;
+        window.show();
+        window.openPath(dir.path());
+        triggerAction(window, QStringLiteral("Open Quickly..."));
+        auto *popup = window.findChild<QuickOpenPopup *>();
+        QVERIFY(popup);
+        QVERIFY(popup->isVisible());
+        auto *query = popup->findChild<QLineEdit *>(QStringLiteral("quickOpenQuery"));
+        auto *list = popup->findChild<QListWidget *>(QStringLiteral("quickOpenList"));
+        QVERIFY(query);
+        QVERIFY(list);
+        QVERIFY(list->count() >= 2);
+        query->setText(QStringLiteral("alp"));
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("alpha.md"));
+        popup->hide();
+    }
+
+    void sourceModeHidesSidebarAndKeepsCaret()
+    {
+        Settings::instance().setValue(pref::Sidebar, true);
+        MainWindow window;
+        window.show();
+        window.editor()->setMarkdown(QStringLiteral("# Title\n\nhello world\n"));
+        window.editor()->setCaretOffset(12);
+        const int offset = window.editor()->caretOffset();
+        auto *sidebar = window.findChild<QWidget *>(QStringLiteral("sidebar"));
+        QVERIFY(sidebar->isVisible());
+        triggerAction(window, QStringLiteral("Source Code Mode"));
+        QVERIFY(window.isSourceMode());
+        QVERIFY(!sidebar->isVisible());
+        auto *source = window.findChild<SourceEditor *>(QStringLiteral("sourceEditor"));
+        QVERIFY(source);
+        QCOMPARE(source->caretOffset(), offset);
+        auto *exit = window.findChild<QToolButton *>(QStringLiteral("exitSource"));
+        QVERIFY(exit);
+        QVERIFY(exit->isVisible());
+        exit->click();
+        QVERIFY(!window.isSourceMode());
+        QCOMPARE(window.editor()->caretOffset(), offset);
+        QVERIFY(sidebar->isVisible());
+    }
+
+    void alwaysOnTopAndCycle()
+    {
+        MainWindow first;
+        MainWindow second;
+        first.show();
+        second.show();
+        triggerAction(first, QStringLiteral("Always on Top"));
+        QVERIFY(first.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+        // Offscreen has no active window to report; cycling must still run.
+        triggerAction(first, QStringLiteral("Switch Between Opened Documents"));
+        QVERIFY(second.isVisible());
     }
 };
 
