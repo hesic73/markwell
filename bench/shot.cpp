@@ -35,6 +35,7 @@ int main(int argc, char **argv)
     int caretBlock = -1;
     int caretOffset = 0;
     bool unfocused = false;
+    qreal zoom = 1.0;
     for (int i = 3; i < args.size(); ++i) {
         const QString &arg = args[i];
         const QString value = args.value(i + 1);
@@ -43,6 +44,9 @@ int main(int argc, char **argv)
             ++i;
         } else if (arg == QLatin1String("--size")) {
             size = QSize(value.section(QLatin1Char('x'), 0, 0).toInt(), value.section(QLatin1Char('x'), 1, 1).toInt());
+            ++i;
+        } else if (arg == QLatin1String("--zoom")) {
+            zoom = value.toDouble();
             ++i;
         } else if (arg == QLatin1String("--top")) {
             top = value.toInt();
@@ -61,6 +65,8 @@ int main(int argc, char **argv)
     ot::MarkdownEditor editor(&window);
     editor.resize(size);
     editor.setTheme(ot::EditorTheme::byName(theme));
+    if (zoom > 0)
+        editor.setZoom(zoom);
     editor.setBaseDir(QFileInfo(args[1]).absolutePath());
     editor.setMarkdown(QString::fromUtf8(file.readAll()));
     window.show();
