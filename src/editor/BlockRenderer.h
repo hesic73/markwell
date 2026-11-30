@@ -3,6 +3,7 @@
 #include "Document.h"
 #include "EditorTheme.h"
 #include "Inline.h"
+#include "MathRenderer.h"
 
 #include <QList>
 #include <QPointF>
@@ -61,6 +62,11 @@ struct RenderContext {
     bool print = false;
     /// The headings, for a "[TOC]" paragraph.
     const QList<TocEntry> *toc = nullptr;
+    /// First automatic equation number for a display math block (0 disables numbering).
+    int mathNumber = 0;
+    /// Document-wide label → tag text map for \ref/\eqref, and its cache context ID.
+    const MathLabels *mathLabels = nullptr;
+    quint64 mathLabelsContext = 0;
 };
 
 /// One block, laid out and ready to paint. Coordinates are relative to the

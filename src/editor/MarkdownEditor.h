@@ -191,6 +191,16 @@ public:
     void setPreferRelativeImagePaths(bool on) { m_preferRelativeImages = on; }
     bool preferRelativeImagePaths() const { return m_preferRelativeImages; }
 
+    /// Automatic numbering of unstarred display math environments (equation, align,
+    /// gather, multline, eqnarray). Off by default, matching Typora.
+    void setAutoNumberMath(bool on);
+    bool autoNumberMath() const { return m_autoNumberMath; }
+    /// Starting equation number assigned to `block` (0 when auto-numbering is off
+    /// or the block consumes no automatic numbers).
+    int mathNumberForBlock(int block) const;
+    /// Document-wide label → displayed tag text map built from display math blocks.
+    const MathLabels &mathLabels() const { return m_mathLabels; }
+
     // Find and replace
     struct FindOptions {
         bool caseSensitive = false;
@@ -278,6 +288,10 @@ private:
         int theme = 0;
         int listNumber = 0;
         int listDepth = 0;
+        /// Starting equation number for display math blocks (0 when disabled or unused).
+        int mathNumber = 0;
+        /// Context ID of m_mathLabels for blocks containing \ref/\eqref (0 otherwise).
+        quint64 mathLabels = 0;
         /// For the block with the caret: what it reveals, and text being composed.
         QString reveal;
         bool operator==(const SlotKey &) const = default;
@@ -301,6 +315,11 @@ private:
         qreal marginBottom = 0;
         int listNumber = 1;
         int listDepth = 0;
+        /// Running equation number entering this block (1 + equations used before it).
+        int mathNumber = 1;
+        int mathEquationsUsed = 0;
+        QList<MathBlockLabel> mathLabels;
+        bool hasMathRef = false;
         /// The height is that of a layout at the current width, zoom and theme, not a guess.
         bool measured = false;
         bool hasImages = false;
@@ -332,6 +351,8 @@ private:
     /// Brings m_geometry in line with m_blocks after edits, and with the width, zoom and theme.
     void syncGeometry();
     void renumberLists(int from, int to);
+    void renumberMath(int from, int changedEnd, bool labelsDirty);
+    void rebuildMathLabels();
     void ensureRendered(int index);
     SlotKey slotKey(int index) const;
     /// Lays a block out if needed and takes its height as measured.
@@ -456,6 +477,10 @@ private:
     qreal m_zoom = 1.0;
     QString m_baseDir;
     bool m_preferRelativeImages = true;
+    bool m_autoNumberMath = false;
+    MathLabels m_mathLabels;
+    quint64 m_mathLabelsContext = 0;
+    int m_mathLabelBlockCount = 0;
     LinkReferences m_references;
     ImageStore *m_images = nullptr;
     bool m_focusMode = false;

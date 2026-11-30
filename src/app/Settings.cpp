@@ -82,7 +82,7 @@ const QList<Settings::Definition> &Settings::definitions()
         {CodeIndent, 4, false},
         {CodeLanguage, QString(), false},
         {MathLineBreak, true, false},
-        {MathNumbering, false, false},
+        {MathNumbering, false},
         {MathExport, QStringLiteral("svg"), false},
         {FirstLineIndent, false, false},
         {VisibleBreaks, true, false},

@@ -10,6 +10,7 @@
 #include <otmath/svg.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -119,6 +120,7 @@ public:
     bool hasErrors() const override { return m_formula->hasErrors(); }
     bool hasFatalError() const override { return m_hasFatal; }
     bool hasTags() const override { return !m_formula->tags.empty(); }
+    int equationsUsed() const override { return m_formula->equationsUsed; }
     qreal maxTagWidth() const override { return m_maxTagWidth * m_pixelSize; }
     qreal tagAscent() const override { return m_tagAscent * m_pixelSize; }
     qreal tagDescent() const override { return m_tagDescent * m_pixelSize; }
@@ -201,6 +203,28 @@ bool isSaneExtent(const otmath::Formula &f)
     return true;
 }
 
+bool mayDefineMacros(const QString &latex)
+{
+    return latex.contains(QLatin1String("\\def")) || latex.contains(QLatin1String("\\newcommand"))
+        || latex.contains(QLatin1String("\\renewcommand")) || latex.contains(QLatin1String("\\newenvironment"))
+        || latex.contains(QLatin1String("\\let")) || latex.contains(QLatin1String("\\gdef"))
+        || latex.contains(QLatin1String("\\edef")) || latex.contains(QLatin1String("\\xdef"));
+}
+
+bool mayHaveNumberedEnv(const QString &latex)
+{
+    if (!latex.contains(QLatin1String("\\begin")))
+        return false;
+    return latex.contains(QLatin1String("equation")) || latex.contains(QLatin1String("align"))
+        || latex.contains(QLatin1String("gather")) || latex.contains(QLatin1String("multline"))
+        || latex.contains(QLatin1String("eqnarray"));
+}
+
+bool mayReferenceLabels(const QString &latex)
+{
+    return latex.contains(QLatin1String("\\ref")) || latex.contains(QLatin1String("\\eqref")) || mayDefineMacros(latex);
+}
+
 } // namespace
 
 namespace math {
@@ -215,7 +239,64 @@ bool isComplete(const QString &latex)
     return otmath::isComplete(latex.toStdString());
 }
 
-std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize, const QColor &color)
+quint64 nextLabelContext()
+{
+    static std::atomic<quint64> counter{1};
+    return counter.fetch_add(1, std::memory_order_relaxed);
+}
+
+MathBlockScan scanDisplayBlock(const QString &latex)
+{
+    MathBlockScan out;
+    const QString source = latex.trimmed();
+    if (source.isEmpty())
+        return out;
+    const bool hasLabel = source.contains(QLatin1String("\\label"));
+    if (!hasLabel && !mayHaveNumberedEnv(source) && !mayDefineMacros(source))
+        return out;
+
+    const std::string utf8 = source.toStdString();
+    otmath::ParseOptions opt;
+    opt.display = true;
+    opt.equationNumber = 1;
+    const otmath::ParseResult r1 = otmath::parse(utf8, opt);
+    out.equationsUsed = r1.equationsUsed;
+    if (r1.labels.empty())
+        return out;
+
+    otmath::ParseResult r0;
+    const bool checkExplicit = r1.equationsUsed > 0;
+    if (checkExplicit) {
+        opt.equationNumber = 0;
+        r0 = otmath::parse(utf8, opt);
+    }
+
+    for (std::size_t i = 0; i < r1.labels.size(); ++i) {
+        const otmath::LabelInfo &l1 = r1.labels[i];
+        if (l1.name.empty() || l1.tag.empty())
+            continue;
+        MathBlockLabel entry;
+        entry.name = QString::fromStdString(l1.name);
+        bool explicitTag = !checkExplicit;
+        if (checkExplicit && i < r0.labels.size() && r0.labels[i].name == l1.name && !r0.labels[i].tag.empty())
+            explicitTag = true;
+        if (explicitTag) {
+            entry.explicitTag = QString::fromStdString(l1.tag);
+        } else {
+            bool ok = false;
+            const int n = QString::fromStdString(l1.tag).toInt(&ok);
+            if (ok && n >= 1)
+                entry.autoOffset = n - 1;
+            else
+                entry.explicitTag = QString::fromStdString(l1.tag);
+        }
+        out.labels.append(std::move(entry));
+    }
+    return out;
+}
+
+std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize, const QColor &color,
+                                       const MathTypesetOptions &options)
 {
     const QString source = latex.trimmed();
     if (source.isEmpty())
@@ -224,11 +305,23 @@ std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal
     if (!s.ready())
         return nullptr;
 
-    // Layout is size- and colour-independent: keep TypesetOptions fixed to
-    // (display) so otmath::Engine's LRU cache is keyed solely on (latex, display).
+    // Layout is size- and colour-independent: keep TypesetOptions colours at
+    // their defaults so zooming or switching themes never misses the cache.
     otmath::TypesetOptions opt;
     opt.display = display;
-    std::shared_ptr<const otmath::Formula> f = s.engine->typeset(source.toStdString(), opt);
+    opt.equationNumber = options.equationNumber > 0 ? options.equationNumber : 0;
+    quint64 context = 0;
+    if (options.labels && !options.labels->isEmpty() && mayReferenceLabels(source)) {
+        const MathLabels *labels = options.labels;
+        opt.resolveLabel = [labels](std::string_view name) -> std::optional<std::string> {
+            const auto it = labels->constFind(QString::fromUtf8(name.data(), qsizetype(name.size())));
+            if (it == labels->constEnd())
+                return std::nullopt;
+            return it->toStdString();
+        };
+        context = options.labelContext;
+    }
+    std::shared_ptr<const otmath::Formula> f = s.engine->typeset(source.toStdString(), opt, context);
     if (!f || !isSaneExtent(*f))
         return nullptr;
     if (f->list.width <= 0 && (f->list.height + f->list.depth) <= 0 && f->list.items.empty() && f->tags.empty())
@@ -237,9 +330,9 @@ std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal
     return std::make_shared<OtFormula>(std::move(f), s.renderer, s.engine->fonts(), pixelSize, color);
 }
 
-std::shared_ptr<const Formula> typesetEm(const QString &latex, bool display)
+std::shared_ptr<const Formula> typesetEm(const QString &latex, bool display, const MathTypesetOptions &options)
 {
-    return typeset(latex, display, 1.0, Qt::black);
+    return typeset(latex, display, 1.0, Qt::black, options);
 }
 
 std::size_t cacheSize()

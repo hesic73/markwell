@@ -17,6 +17,8 @@ struct HtmlOptions {
     bool styled = true;
     /// A fixed sidebar listing the headings.
     bool outline = false;
+    /// Automatic equation numbering for unstarred display environments.
+    bool autoNumberMath = false;
     /// Appended to <head> and <body>.
     QString head;
     QString body;
@@ -27,7 +29,7 @@ QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const
                      const HtmlOptions &options = {});
 
 /// The body of an HTML page for some Markdown, for the clipboard.
-QString markdownToHtml(const QString &markdown, const EditorTheme &theme);
+QString markdownToHtml(const QString &markdown, const EditorTheme &theme, bool autoNumberMath = false);
 
 /// What Preferences › Export says about PDF and printing.
 struct PrintOptions {

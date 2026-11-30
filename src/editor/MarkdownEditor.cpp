@@ -222,6 +222,9 @@ void MarkdownEditor::setMarkdown(const QString &markdown)
     m_blocks = blocksFromMarkdown(text);
     m_renders.clear();
     m_geometry.clear();
+    m_mathLabels.clear();
+    m_mathLabelsContext = 0;
+    m_mathLabelBlockCount = 0;
     m_toc.clear();
     m_tocCount = 0;
     m_undo.clear();
@@ -317,6 +320,27 @@ void MarkdownEditor::setTypewriterMode(bool on)
 {
     m_typewriter = on;
     ensureCaretVisible();
+}
+
+void MarkdownEditor::setAutoNumberMath(bool on)
+{
+    if (m_autoNumberMath == on)
+        return;
+    m_autoNumberMath = on;
+    for (Geometry &geometry : m_geometry) {
+        if (geometry.mathEquationsUsed > 0)
+            geometry.measured = false;
+    }
+    rebuildMathLabels();
+    relayout();
+}
+
+int MarkdownEditor::mathNumberForBlock(int block) const
+{
+    if (!m_autoNumberMath || block < 0 || block >= m_geometry.size())
+        return 0;
+    const Geometry &geometry = m_geometry[block];
+    return geometry.mathEquationsUsed > 0 ? geometry.mathNumber : 0;
 }
 
 void MarkdownEditor::collectReferences()
@@ -473,8 +497,11 @@ MarkdownEditor::SlotKey MarkdownEditor::slotKey(int index) const
     key.width = columnWidth();
     key.zoom = m_zoom;
     key.theme = m_themeGeneration;
-    key.listNumber = m_geometry.value(index).listNumber;
-    key.listDepth = m_geometry.value(index).listDepth;
+    const Geometry &geometry = m_geometry.value(index);
+    key.listNumber = geometry.listNumber;
+    key.listDepth = geometry.listDepth;
+    key.mathNumber = (m_autoNumberMath && geometry.mathEquationsUsed > 0) ? geometry.mathNumber : 0;
+    key.mathLabels = geometry.hasMathRef ? m_mathLabelsContext : 0;
     if (isTableOfContents(m_blocks[index])) {
         QString headings;
         for (const TocEntry &entry : m_toc)
@@ -508,6 +535,9 @@ void MarkdownEditor::ensureRendered(int index)
     context.references = &m_references;
     context.images = m_images;
     context.toc = &m_toc;
+    context.mathNumber = key.mathNumber;
+    context.mathLabels = m_mathLabels.isEmpty() ? nullptr : &m_mathLabels;
+    context.mathLabelsContext = m_mathLabelsContext;
     slot.render = renderBlock(block, context);
     slot.key = key;
     slot.imageGeneration = m_imageGeneration;
@@ -614,6 +644,53 @@ void MarkdownEditor::renumberLists(int from, int to)
     }
 }
 
+void MarkdownEditor::renumberMath(int from, int changedEnd, bool labelsDirty)
+{
+    // Recomputes the running equation number incrementally from `from`,
+    // stopping as soon as the running count matches the unchanged suffix.
+    const int count = int(m_geometry.size());
+    int next = from > 0 ? (m_geometry[from - 1].mathNumber + m_geometry[from - 1].mathEquationsUsed) : 1;
+    for (int i = from; i < count; ++i) {
+        Geometry &geometry = m_geometry[i];
+        if (i >= changedEnd && geometry.mathNumber == next)
+            break;
+        const bool numberChanged = geometry.mathNumber != next;
+        geometry.mathNumber = next;
+        if (numberChanged && m_autoNumberMath && geometry.mathEquationsUsed > 0)
+            geometry.measured = false;
+        if (numberChanged && !geometry.mathLabels.isEmpty())
+            labelsDirty = true;
+        next += geometry.mathEquationsUsed;
+    }
+    if (labelsDirty)
+        rebuildMathLabels();
+}
+
+void MarkdownEditor::rebuildMathLabels()
+{
+    MathLabels labels;
+    if (m_mathLabelBlockCount > 0) {
+        for (const Geometry &geometry : std::as_const(m_geometry)) {
+            for (const MathBlockLabel &entry : geometry.mathLabels) {
+                if (entry.autoOffset >= 0) {
+                    if (m_autoNumberMath)
+                        labels.insert(entry.name, QString::number(geometry.mathNumber + entry.autoOffset));
+                } else if (!entry.explicitTag.isEmpty()) {
+                    labels.insert(entry.name, entry.explicitTag);
+                }
+            }
+        }
+    }
+    if (labels != m_mathLabels) {
+        m_mathLabels = std::move(labels);
+        m_mathLabelsContext = m_mathLabels.isEmpty() ? 0 : math::nextLabelContext();
+        for (Geometry &geometry : m_geometry) {
+            if (geometry.hasMathRef)
+                geometry.measured = false;
+        }
+    }
+}
+
 void MarkdownEditor::syncGeometry()
 {
     const int count = int(m_blocks.size());
@@ -646,6 +723,8 @@ void MarkdownEditor::syncGeometry()
         bool references = false;
         bool headings = false;
         int tocDelta = 0;
+        int mathLabelBlockDelta = 0;
+        bool mathLabelsDirty = false;
         // Blocks that only moved (by an undo, say) keep what was known of them.
         QHash<quint64, int> moved;
         for (int g = prefix; g < oldCount - suffix; ++g) {
@@ -653,6 +732,10 @@ void MarkdownEditor::syncGeometry()
             references = references || geometry.definesReference;
             headings = headings || geometry.kind == BlockKind::Heading;
             tocDelta -= geometry.toc ? 1 : 0;
+            if (!geometry.mathLabels.isEmpty()) {
+                --mathLabelBlockDelta;
+                mathLabelsDirty = true;
+            }
             if (changedEnd > prefix)
                 moved.insert(geometry.revision, g);
         }
@@ -670,11 +753,24 @@ void MarkdownEditor::syncGeometry()
                 geometry.toc = isTableOfContents(block);
                 geometry.definesReference =
                     block.kind == BlockKind::Paragraph && block.text.contains(QLatin1String("]:"));
+                geometry.hasMathRef =
+                    block.text.contains(QLatin1String("\\ref")) || block.text.contains(QLatin1String("\\eqref"));
+                if (block.kind == BlockKind::MathBlock) {
+                    const MathInfo info = mathInfo(block.text);
+                    const QString latex = block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();
+                    const MathBlockScan scanned = math::scanDisplayBlock(latex);
+                    geometry.mathEquationsUsed = scanned.equationsUsed;
+                    geometry.mathLabels = scanned.labels;
+                }
             }
             geometry.blankAfter = block.blankAfter;
             references = references || geometry.definesReference;
             headings = headings || geometry.kind == BlockKind::Heading;
             tocDelta += geometry.toc ? 1 : 0;
+            if (!geometry.mathLabels.isEmpty()) {
+                ++mathLabelBlockDelta;
+                mathLabelsDirty = true;
+            }
             middle.append(geometry);
         }
         if (count == oldCount) {
@@ -692,6 +788,8 @@ void MarkdownEditor::syncGeometry()
         if (references)
             collectReferences();
         renumberLists(prefix, changedEnd);
+        m_mathLabelBlockCount = std::max(0, m_mathLabelBlockCount + mathLabelBlockDelta);
+        renumberMath(prefix, changedEnd, mathLabelsDirty);
         // "[TOC]" paragraphs show the headings, so they follow them.
         m_tocCount += tocDelta;
         if (m_tocCount <= 0) {
@@ -3682,6 +3780,9 @@ std::vector<std::unique_ptr<RenderedBlock>> MarkdownEditor::renderForPrint(qreal
         context.images = m_images;
         context.print = true;
         context.toc = &toc;
+        context.mathNumber = mathNumberForBlock(i);
+        context.mathLabels = m_mathLabels.isEmpty() ? nullptr : &m_mathLabels;
+        context.mathLabelsContext = m_mathLabelsContext;
         out.push_back(renderBlock(m_blocks[i], context));
     }
     return out;

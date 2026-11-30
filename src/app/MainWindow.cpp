@@ -118,6 +118,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_editor = new MarkdownEditor;
     m_editor->setPreferRelativeImagePaths(settings.flag(pref::ImageRelative));
+    m_editor->setAutoNumberMath(settings.flag(pref::MathNumbering));
     m_editor->setTheme(m_theme);
     m_editor->setZoom(m_zoom);
     m_source = new SourceEditor;
@@ -167,7 +168,9 @@ MainWindow::MainWindow(QWidget *parent)
         for (qsizetype i = 2; i < actions.size(); ++i)
             menu->addAction(actions[i]);
     });
-    m_editor->setHtmlForCopy([this](const QString &markdown) { return markdownToHtml(markdown, m_theme); });
+    m_editor->setHtmlForCopy([this](const QString &markdown) {
+        return markdownToHtml(markdown, m_theme, Settings::instance().flag(pref::MathNumbering));
+    });
     connect(m_editor, &MarkdownEditor::modificationChanged, this, &MainWindow::updateTitle);
     connect(m_editor, &MarkdownEditor::contentChanged, this, [this] {
         m_outlineTimer.start();
@@ -1083,6 +1086,8 @@ void MainWindow::applySetting(const QString &key)
         m_outline->setCollapsible(settings.flag(CollapsibleOutline));
     } else if (is(ImageRelative)) {
         m_editor->setPreferRelativeImagePaths(settings.flag(ImageRelative));
+    } else if (is(MathNumbering)) {
+        m_editor->setAutoNumberMath(settings.flag(MathNumbering));
     }
 }
 
@@ -1899,6 +1904,7 @@ bool MainWindow::exportTo(const QString &format, const QString &path)
         HtmlOptions options;
         options.styled = format != QLatin1String("html-plain");
         options.outline = settings.flag(pref::HtmlOutline);
+        options.autoNumberMath = settings.flag(pref::MathNumbering);
         options.head = settings.text(pref::HtmlHead);
         options.body = settings.text(pref::HtmlBody);
         QSaveFile file(path);
@@ -2071,7 +2077,7 @@ void MainWindow::showAbout()
     auto *name = new QLabel(QStringLiteral("<span style='font-size:26px'>Open Typora</span>"
                                            "<span style='font-size:13px; color:#888'>&nbsp;&nbsp;for Linux</span>"));
     names->addWidget(name);
-    auto *made = new QLabel(tr("MADE WITH QT %1 · MATH BY MICROTEX").arg(QString::fromLatin1(qVersion())));
+    auto *made = new QLabel(tr("MADE WITH QT %1 · MATH BY OT-MATH").arg(QString::fromLatin1(qVersion())));
     made->setStyleSheet(QStringLiteral("color: #999; font-size: 11px; letter-spacing: 2px;"));
     names->addWidget(made);
     names->addStretch(1);

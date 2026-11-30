@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MathRenderer.h"
+
 #include <QTextCursor>
 #include <QTextFormat>
 
@@ -17,7 +19,7 @@ constexpr int MathSourceProperty = QTextFormat::UserProperty + 20;
 /// to whether the formula reported parse/layout errors.
 bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const QTextCharFormat &textFormat,
                 qreal maxWidth = 0, qreal sizeFactor = 0, bool fullWidth = false, bool *hasErrors = nullptr,
-                const QColor &errorColor = QColor());
+                const QColor &errorColor = QColor(), const MathTypesetOptions &mathOptions = {});
 
 /// Whether the LaTeX typesets without errors.
 bool mathTypesets(const QString &latex, bool display, qreal pixelSize);

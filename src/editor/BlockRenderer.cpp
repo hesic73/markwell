@@ -172,13 +172,18 @@ private:
     /// puts all layout off until finish(). (Not opened for every block: tables
     /// without math build faster outside one.)
     bool insertFormula(const QString &latex, bool display, const QTextCharFormat &format, qreal sizeFactor = 0,
-                       bool fullWidth = false, bool *hasErrors = nullptr)
+                       bool fullWidth = false, bool *hasErrors = nullptr, int equationNumber = 0)
     {
         if (m_editBlock.isNull()) {
             m_editBlock = QTextCursor(m_out.doc.get());
             m_editBlock.beginEditBlock();
         }
-        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor, fullWidth, hasErrors, m_theme.error);
+        MathTypesetOptions mathOptions;
+        mathOptions.equationNumber = equationNumber;
+        mathOptions.labels = m_context.mathLabels;
+        mathOptions.labelContext = m_context.mathLabelsContext;
+        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor, fullWidth, hasErrors,
+                          m_theme.error, mathOptions);
     }
 
     void addRun(int docPos, int docLength, int source, int sourceLength, bool atomic)
@@ -303,13 +308,13 @@ private:
     }
 
     bool math(const QString &latex, bool display, const QTextCharFormat &format, int sourceFrom, int sourceTo,
-              qreal sizeFactor = 0, bool fullWidth = false)
+              qreal sizeFactor = 0, bool fullWidth = false, int equationNumber = 0)
     {
         const int position = m_cursor.position();
         QTextCharFormat plain = format;
         plain.setAnchor(false);
         plain.clearBackground();
-        if (!insertFormula(latex, display, plain, sizeFactor, fullWidth))
+        if (!insertFormula(latex, display, plain, sizeFactor, fullWidth, nullptr, equationNumber))
             return false;
         addRun(position, m_cursor.position() - position, sourceFrom, sourceTo - sourceFrom, true);
         return true;
@@ -1080,7 +1085,8 @@ private:
             preview.setTopMargin(sourcePad + previewPad);
             m_cursor.insertBlock(preview);
             bool hasErrors = false;
-            const bool inserted = !latex.isEmpty() && insertFormula(latex, true, format, 0, true, &hasErrors);
+            const bool inserted = !latex.isEmpty()
+                && insertFormula(latex, true, format, 0, true, &hasErrors, m_context.mathNumber);
             const bool typesets = inserted && !hasErrors;
             if (!inserted) {
                 QTextCharFormat note = bodyFormat(latex.isEmpty() ? m_theme.muted : m_theme.error);
@@ -1120,7 +1126,7 @@ private:
             atomic(QStringLiteral("$$ $$"), info.latex.start, info.latex.start, note);
             return;
         }
-        if (!math(latex, true, format, info.latex.start, info.latex.end, 0, true)) {
+        if (!math(latex, true, format, info.latex.start, info.latex.end, 0, true, m_context.mathNumber)) {
             QTextCharFormat error = format;
             error.setFont(m_theme.monoFont(m_zoom));
             error.setForeground(m_theme.error);

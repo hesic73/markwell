@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QColor>
+#include <QHash>
+#include <QList>
+#include <QMetaType>
 #include <QPointF>
 #include <QString>
 
@@ -10,6 +13,37 @@
 class QPainter;
 
 namespace ot {
+
+/// Document-wide label name → displayed tag text (e.g. "eq:euler" → "1" or "3.1").
+using MathLabels = QHash<QString, QString>;
+
+/// One \label found inside a display math block, independent of its block position.
+struct MathBlockLabel {
+    QString name;
+    /// Non-negative offset from the block's starting automatic equation number;
+    /// -1 when the label attaches to an explicit \tag instead.
+    int autoOffset = -1;
+    /// Non-empty when autoOffset < 0 and an explicit \tag is present.
+    QString explicitTag;
+    friend bool operator==(const MathBlockLabel &, const MathBlockLabel &) = default;
+};
+
+/// Position-independent numbering and label summary for one display math block.
+struct MathBlockScan {
+    int equationsUsed = 0;
+    QList<MathBlockLabel> labels;
+    friend bool operator==(const MathBlockScan &, const MathBlockScan &) = default;
+};
+
+/// Document-state options for typesetting a formula (automatic numbering and labels).
+struct MathTypesetOptions {
+    /// First automatic equation number for unstarred display environments; 0 disables numbering.
+    int equationNumber = 0;
+    /// Document label map for \ref/\eqref, or nullptr when none.
+    const MathLabels *labels = nullptr;
+    /// Process-wide unique context ID identifying `*labels` (from math::nextLabelContext()).
+    quint64 labelContext = 0;
+};
 
 /// One laid-out formula, ready to draw at any size and colour.
 class Formula
@@ -28,6 +62,8 @@ public:
     virtual bool hasFatalError() const { return false; }
     /// Whether the formula carries one or more \tag boxes.
     virtual bool hasTags() const { return false; }
+    /// How many automatic equation numbers this formula consumed.
+    virtual int equationsUsed() const { return 0; }
     /// Widest \tag box at the formula's nominal pixelSize (0 when untagged).
     virtual qreal maxTagWidth() const { return 0; }
     /// Ascent above the baseline including any \tag boxes.
@@ -52,8 +88,10 @@ public:
                           const QColor &errorColor = QColor()) const = 0;
 };
 
-/// Typesets LaTeX math via ot-math. Layout is size- and colour-independent and
-/// cached by (latex, display) so zooming or switching themes never re-typesets.
+/// Typesets LaTeX math via ot-math. Layout is size- and colour-independent.
+/// The text colour and the error colour are applied when drawing, so zooming
+/// or switching themes never re-typesets. An equation number and a label map
+/// do change the layout; they are part of the engine's cache key.
 namespace math {
 
 /// False when the math fonts could not be found; formulas then stay as text.
@@ -62,14 +100,21 @@ bool available();
 /// Whether braces, environments and \left/\right pairs balance (and no trailing ^/_).
 bool isComplete(const QString &latex);
 
-/// Typesets LaTeX once per (latex, display); `pixelSize` and `color` are applied
-/// at draw time and do not enter the cache key. Returns nullptr when fonts are
-/// unavailable or the source is empty.
+/// Typesets LaTeX once per (latex, display, equationNumber, labelContext); `pixelSize`
+/// and `color` are applied at draw time and do not enter the cache key. Returns nullptr
+/// when fonts are unavailable or the source is empty.
 std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize = 1.0,
-                                       const QColor &color = Qt::black);
+                                       const QColor &color = Qt::black, const MathTypesetOptions &options = {});
 
 /// Typesets LaTeX in em units (pixelSize == 1.0); pass pixelSize and colour at draw time.
-std::shared_ptr<const Formula> typesetEm(const QString &latex, bool display);
+std::shared_ptr<const Formula> typesetEm(const QString &latex, bool display, const MathTypesetOptions &options = {});
+
+/// Fast parse-only scan (no font lookup or layout) to find how many automatic
+/// equation numbers a display block consumes and which \label definitions it holds.
+MathBlockScan scanDisplayBlock(const QString &latex);
+
+/// Allocates a process-wide unique context ID for a document's MathLabels map.
+quint64 nextLabelContext();
 
 /// Number of entries currently held in the math engine's LRU cache.
 std::size_t cacheSize();
@@ -80,3 +125,5 @@ void clearCache();
 } // namespace math
 
 } // namespace ot
+
+Q_DECLARE_METATYPE(std::shared_ptr<const ot::Formula>)

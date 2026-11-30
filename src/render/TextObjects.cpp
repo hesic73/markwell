@@ -24,13 +24,20 @@ constexpr int MathSizeProperty = QTextFormat::UserProperty + 22;
 constexpr int MathColorProperty = QTextFormat::UserProperty + 23;
 constexpr int MathScaleProperty = QTextFormat::UserProperty + 24;
 constexpr int MathColumnWidthProperty = QTextFormat::UserProperty + 25;
+/// Paint-time colour of error glyphs. Invalid keeps the red stored by the engine.
 constexpr int MathErrorColorProperty = QTextFormat::UserProperty + 26;
+constexpr int MathFormulaProperty = QTextFormat::UserProperty + 27;
 
 /// Minimum horizontal gap (in em) between a display formula and its right-aligned \tag.
 constexpr qreal TagGapEm = 1.0;
 
 std::shared_ptr<const Formula> formulaFor(const QTextFormat &format)
 {
+    const QVariant stored = format.property(MathFormulaProperty);
+    if (stored.isValid()) {
+        if (auto formula = stored.value<std::shared_ptr<const Formula>>())
+            return formula;
+    }
     return math::typesetEm(format.stringProperty(MathSourceProperty), format.boolProperty(MathDisplayProperty));
 }
 
@@ -142,7 +149,8 @@ bool mathTypesets(const QString &latex, bool display, qreal pixelSize)
 }
 
 bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const QTextCharFormat &textFormat,
-                qreal maxWidth, qreal sizeFactor, bool fullWidth, bool *hasErrors, const QColor &errorColor)
+                qreal maxWidth, qreal sizeFactor, bool fullWidth, bool *hasErrors, const QColor &errorColor,
+                const MathTypesetOptions &mathOptions)
 {
     const QFont font = textFormat.font();
     const int pixels = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
@@ -150,7 +158,7 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
     const qreal factor = sizeFactor > 0 ? sizeFactor : (display ? 1.2 : 1.08);
     const qreal pixelSize = pixels * factor;
     const QColor color = textFormat.foreground().color();
-    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display);
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display, mathOptions);
     if (!formula)
         return false;
     if (hasErrors)
@@ -179,6 +187,7 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
     format.setProperty(MathColumnWidthProperty, (fullWidth && tagged && maxWidth > 0) ? maxWidth : 0.0);
     if (errorColor.isValid())
         format.setProperty(MathErrorColorProperty, errorColor);
+    format.setProperty(MathFormulaProperty, QVariant::fromValue(formula));
     format.setBackground(Qt::NoBrush);
     cursor.insertText(QString(QChar::ObjectReplacementCharacter), format);
     return true;

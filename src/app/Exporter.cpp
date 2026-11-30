@@ -19,10 +19,11 @@ QString escape(const QString &text)
     return text.toHtmlEscaped();
 }
 
-QString mathSvg(const QString &latex, bool display, const EditorTheme &theme, int svgId)
+QString mathSvg(const QString &latex, bool display, const EditorTheme &theme, int svgId,
+                const MathTypesetOptions &mathOptions = {})
 {
     const qreal size = theme.fontSize * (display ? 1.2 : 1.08);
-    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display);
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display, mathOptions);
     if (!formula || formula->hasFatalError())
         return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
     constexpr qreal padding = 0.1;
@@ -55,9 +56,10 @@ QString slug(const QString &title)
 class HtmlWriter
 {
 public:
-    HtmlWriter(const EditorTheme &theme, const LinkReferences &references)
+    HtmlWriter(const EditorTheme &theme, const LinkReferences &references, bool autoNumberMath = false)
         : m_theme(theme)
         , m_references(references)
+        , m_autoNumberMath(autoNumberMath)
     {
     }
 
@@ -105,9 +107,13 @@ public:
                 out += QStringLiteral("<code>") + escape(code) + QStringLiteral("</code>");
                 break;
             }
-            case InlineType::Math:
-                out += mathSvg(node.target, node.title == QLatin1String("display"), m_theme, ++m_svgId);
+            case InlineType::Math: {
+                MathTypesetOptions mathOptions;
+                mathOptions.labels = m_mathLabels.isEmpty() ? nullptr : &m_mathLabels;
+                mathOptions.labelContext = m_mathLabelsContext;
+                out += mathSvg(node.target, node.title == QLatin1String("display"), m_theme, ++m_svgId, mathOptions);
                 break;
+            }
             case InlineType::Link:
                 out += QStringLiteral("<a href=\"%1\"%2>").arg(escape(node.target),
                                                                node.title.isEmpty() ? QString()
@@ -137,6 +143,31 @@ public:
 
     QString blocks(const QList<Block> &list)
     {
+        // First pass: assign automatic equation numbers and collect \label → tag mappings
+        // so forward and backward \eqref/\ref references both resolve.
+        QList<int> equationNumbers(list.size(), 0);
+        m_mathLabels.clear();
+        int nextEq = 1;
+        for (int i = 0; i < list.size(); ++i) {
+            if (list[i].kind != BlockKind::MathBlock)
+                continue;
+            const MathInfo info = mathInfo(list[i].text);
+            const QString latex = list[i].text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();
+            const MathBlockScan scanned = math::scanDisplayBlock(latex);
+            if (m_autoNumberMath && scanned.equationsUsed > 0)
+                equationNumbers[i] = nextEq;
+            for (const MathBlockLabel &entry : scanned.labels) {
+                if (entry.autoOffset >= 0) {
+                    if (m_autoNumberMath)
+                        m_mathLabels.insert(entry.name, QString::number(nextEq + entry.autoOffset));
+                } else if (!entry.explicitTag.isEmpty()) {
+                    m_mathLabels.insert(entry.name, entry.explicitTag);
+                }
+            }
+            nextEq += scanned.equationsUsed;
+        }
+        m_mathLabelsContext = m_mathLabels.isEmpty() ? 0 : math::nextLabelContext();
+
         QString out;
         struct Open {
             int indent;
@@ -149,7 +180,8 @@ public:
                 lists.removeLast();
             }
         };
-        for (const Block &block : list) {
+        for (int i = 0; i < list.size(); ++i) {
+            const Block &block = list[i];
             if (block.kind != BlockKind::ListItem)
                 closeLists(0);
             switch (block.kind) {
@@ -206,9 +238,13 @@ public:
             }
             case BlockKind::MathBlock: {
                 const MathInfo info = mathInfo(block.text);
+                MathTypesetOptions mathOptions;
+                mathOptions.equationNumber = equationNumbers[i];
+                mathOptions.labels = m_mathLabels.isEmpty() ? nullptr : &m_mathLabels;
+                mathOptions.labelContext = m_mathLabelsContext;
                 out += QStringLiteral("<div class=\"math\">")
                     + mathSvg(block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed(), true, m_theme,
-                              ++m_svgId)
+                              ++m_svgId, mathOptions)
                     + QStringLiteral("</div>\n");
                 break;
             }
@@ -253,6 +289,9 @@ public:
 private:
     const EditorTheme &m_theme;
     const LinkReferences &m_references;
+    bool m_autoNumberMath = false;
+    MathLabels m_mathLabels;
+    quint64 m_mathLabelsContext = 0;
     int m_svgId = 0;
 };
 
@@ -309,7 +348,7 @@ QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const
                 references.insert(referenceKey(match.captured(1)), match.captured(2));
         }
     }
-    HtmlWriter writer(theme, references);
+    HtmlWriter writer(theme, references, options.autoNumberMath);
     QString body = writer.blocks(blocks);
     QString style;
     if (options.styled) {
@@ -345,10 +384,10 @@ QString exportToHtml(const QList<Block> &blocks, const EditorTheme &theme, const
              options.body.isEmpty() ? QString() : options.body + QLatin1Char('\n'));
 }
 
-QString markdownToHtml(const QString &markdown, const EditorTheme &theme)
+QString markdownToHtml(const QString &markdown, const EditorTheme &theme, bool autoNumberMath)
 {
     const LinkReferences references;
-    HtmlWriter writer(theme, references);
+    HtmlWriter writer(theme, references, autoNumberMath);
     return QStringLiteral("<html><head><meta charset=\"utf-8\"></head><body>%1</body></html>")
         .arg(writer.blocks(blocksFromMarkdown(markdown)));
 }

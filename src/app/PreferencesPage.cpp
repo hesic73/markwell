@@ -591,9 +591,9 @@ void PreferencesPage::build()
         m_refreshers.insert(QString::fromLatin1(ImageRelative), enable);
     }
 
-    // ---- Markdown: the editor does not act on these yet.
+    // ---- Markdown: most of these are not acted on yet, apart from MathNumbering.
     addPane(tr("Markdown"));
-    m_paneLayout->insertWidget(1, new QLabel(tr("(These options are kept, but not supported by the editor yet.)")));
+    m_paneLayout->insertWidget(1, new QLabel(tr("(Disabled options are kept, but not supported by the editor yet.)")));
     row = addRow(tr("Syntax Preference"), tr("only apply to quotes and lists created from menu bar or hybrid view"));
     addCheck(row, StrictMode, tr("Strict Mode"));
     addCombo(row, HeadingStyle, Items{{tr("atx (#)"), QStringLiteral("atx")}, {tr("setext (===)"), QStringLiteral("setext")}},
