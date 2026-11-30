@@ -2077,7 +2077,7 @@ void MainWindow::showAbout()
     auto *name = new QLabel(QStringLiteral("<span style='font-size:26px'>Open Typora</span>"
                                            "<span style='font-size:13px; color:#888'>&nbsp;&nbsp;for Linux</span>"));
     names->addWidget(name);
-    auto *made = new QLabel(tr("MADE WITH QT %1 · MATH BY OT-MATH").arg(QString::fromLatin1(qVersion())));
+    auto *made = new QLabel(tr("MADE WITH QT %1 · MATH BY MATHSET").arg(QString::fromLatin1(qVersion())));
     made->setStyleSheet(QStringLiteral("color: #999; font-size: 11px; letter-spacing: 2px;"));
     names->addWidget(made);
     names->addStretch(1);

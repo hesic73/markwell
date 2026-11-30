@@ -233,7 +233,7 @@ private slots:
             QString(70000, QLatin1Char('x')),
             QStringLiteral("\\begin{array}{*{10000}{c}} a \\end{array}"),
         };
-        // Huge explicit dimensions must either be clamped by ot-math or rejected by MaxExtentEm.
+        // Huge explicit dimensions must either be clamped by mathset or rejected by MaxExtentEm.
         const QStringList hugeDimens = {
             QStringLiteral("\\rule{100000pt}{100000pt}"),
             QStringLiteral("\\hspace{100000cm}x"),

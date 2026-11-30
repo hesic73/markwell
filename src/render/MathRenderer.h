@@ -82,13 +82,13 @@ public:
     virtual void draw(QPainter *painter, const QPointF &origin, qreal pxPerEm, const QColor &color,
                       qreal tagRight = -1, const QColor &errorColor = QColor()) const = 0;
 
-    /// Renders the formula to a standalone SVG string using ot-math's outline writer.
+    /// Renders the formula to a standalone SVG string using mathset's outline writer.
     /// When `errorColor` is valid, error items use that colour instead of the default red.
     virtual QString toSvg(qreal pxPerEm, const QColor &color, qreal padding = 0.1, bool drawTags = true,
                           const QColor &errorColor = QColor()) const = 0;
 };
 
-/// Typesets LaTeX math via ot-math. Layout is size- and colour-independent.
+/// Typesets LaTeX math via mathset. Layout is size- and colour-independent.
 /// The text colour and the error colour are applied when drawing, so zooming
 /// or switching themes never re-typesets. An equation number and a label map
 /// do change the layout; they are part of the engine's cache key.

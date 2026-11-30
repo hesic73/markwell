@@ -97,7 +97,7 @@ private slots:
         QVERIFY(strong);
     }
 
-    void dollarsAreNotMath()
+    void dollarAmountsStayText()
     {
         const QString text = QStringLiteral("costs $5 and $10");
         for (const InlineNode &node : parseInline(text))
