@@ -75,6 +75,10 @@ private:
     void print();
     QString savePastedImage(const QImage &image);
     QString imagePathFor(const QString &path);
+    /// Where inserted pictures are copied to, by the preferences; empty to leave them.
+    QString imageFolder() const;
+    /// How a picture file is written in the Markdown, by the preferences.
+    QString imageReference(const QString &file) const;
 
     // View
     void setTheme(const QString &name);
@@ -154,6 +158,8 @@ private:
     QTimer m_autosaveTimer;
     QFileSystemWatcher *m_watcher = nullptr;
     bool m_writing = false;
+    /// The document's line endings, kept when saving.
+    bool m_crlf = false;
 };
 
 } // namespace ot

@@ -89,6 +89,7 @@ MainWindow::MainWindow(QWidget *parent)
     Settings &settings = Settings::instance();
     m_theme = effectiveTheme();
     m_zoom = settings.real(pref::Zoom);
+    m_crlf = settings.text(pref::LineEnding) == QLatin1String("crlf");
 
     m_editor = new MarkdownEditor;
     m_editor->setTheme(m_theme);
@@ -1034,6 +1035,7 @@ bool MainWindow::openFile(const QString &path)
     if (!info.exists()) {
         // A new file: it is created on the first save.
         m_path = info.absoluteFilePath();
+        m_crlf = Settings::instance().text(pref::LineEnding) == QLatin1String("crlf");
         m_editor->setBaseDir(info.absolutePath());
         m_editor->setMarkdown(QString());
         updateTitle();
@@ -1048,6 +1050,7 @@ bool MainWindow::openFile(const QString &path)
     if (!m_path.isEmpty())
         m_watcher->removePath(m_path);
     m_path = info.absoluteFilePath();
+    m_crlf = text.contains(QLatin1String("\r\n"));
     m_watcher->addPath(m_path);
     m_editor->setBaseDir(info.absolutePath());
     m_editor->setMarkdown(text);
@@ -1082,6 +1085,7 @@ void MainWindow::newFile()
     if (m_path.isEmpty() && !m_editor->isModified() && !m_source->document()->isModified()) {
         m_editor->setMarkdown(QString());
         m_source->setMarkdown(QString());
+        m_crlf = Settings::instance().text(pref::LineEnding) == QLatin1String("crlf");
         return;
     }
     auto *window = new MainWindow;
@@ -1118,7 +1122,9 @@ void MainWindow::openFolder()
 
 bool MainWindow::writeFile(const QString &path)
 {
-    const QString text = isSourceMode() ? m_source->markdown() : m_editor->markdown();
+    QString text = isSourceMode() ? m_source->markdown() : m_editor->markdown();
+    if (m_crlf)
+        text.replace(QLatin1Char('\n'), QStringLiteral("\r\n"));
     m_writing = true;
     QSaveFile file(path);
     bool ok = file.open(QIODevice::WriteOnly);
@@ -1270,30 +1276,85 @@ void MainWindow::rebuildRecent()
     m_recentMenu->setEnabled(!recent.isEmpty());
 }
 
+QString MainWindow::imageFolder() const
+{
+    // Preferences › Image › When Insert…; empty means "leave pictures where they are".
+    if (m_path.isEmpty())
+        return {};
+    const Settings &settings = Settings::instance();
+    const QString rule = settings.text(pref::ImageInsert);
+    const QFileInfo document(m_path);
+    const QDir dir = document.absoluteDir();
+    if (rule == QLatin1String("folder"))
+        return dir.absolutePath();
+    if (rule == QLatin1String("assets"))
+        return dir.filePath(QStringLiteral("assets"));
+    if (rule == QLatin1String("named"))
+        return dir.filePath(document.completeBaseName() + QStringLiteral(".assets"));
+    if (rule == QLatin1String("custom")) {
+        QString folder = settings.text(pref::ImageFolder).trimmed();
+        if (folder.isEmpty())
+            return {};
+        folder.replace(QLatin1String("${filename}"), document.completeBaseName());
+        return QDir::cleanPath(QDir::isAbsolutePath(folder) ? folder : dir.filePath(folder));
+    }
+    return {};
+}
+
+QString MainWindow::imageReference(const QString &file) const
+{
+    // Preferences › Image › Preferred Image Syntax.
+    const Settings &settings = Settings::instance();
+    QString out = file;
+    if (!m_path.isEmpty() && settings.flag(pref::ImageRelative)) {
+        const QString relative = QDir(QFileInfo(m_path).absolutePath()).relativeFilePath(file);
+        // Far away pictures read better as absolute paths.
+        if (!relative.startsWith(QLatin1String("../../../"))) {
+            out = relative;
+            if (settings.flag(pref::ImageDotSlash) && !relative.startsWith(QLatin1String("../")))
+                out = QStringLiteral("./") + relative;
+        }
+    }
+    if (settings.flag(pref::ImageEscape))
+        out = QString::fromUtf8(QUrl::toPercentEncoding(out, "/:.-_~()!*'+,;=@&$#"));
+    return out;
+}
+
 QString MainWindow::savePastedImage(const QImage &image)
 {
-    // Next to the document in "assets", as Typora does; elsewhere for unsaved documents.
-    QString folder;
-    if (!m_path.isEmpty())
+    // Where the rules say; otherwise next to the document in "assets", and
+    // for unsaved documents in the pictures folder.
+    QString folder = imageFolder();
+    if (folder.isEmpty() && !m_path.isEmpty())
         folder = QDir(QFileInfo(m_path).absolutePath()).filePath(QStringLiteral("assets"));
-    else
+    if (folder.isEmpty())
         folder = QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath(QStringLiteral("open-typora"));
     QDir().mkpath(folder);
     const QString name = QStringLiteral("image-%1.png").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddHHmmsszzz")));
     const QString path = QDir(folder).filePath(name);
     if (!image.save(path, "PNG"))
         return {};
-    if (m_path.isEmpty())
-        return path;
-    return QDir(QFileInfo(m_path).absolutePath()).relativeFilePath(path);
+    return imageReference(path);
 }
 
 QString MainWindow::imagePathFor(const QString &path)
 {
-    if (m_path.isEmpty())
-        return path;
-    const QString relative = QDir(QFileInfo(m_path).absolutePath()).relativeFilePath(path);
-    return relative.startsWith(QLatin1String("../../../")) ? path : relative;
+    const QUrl url(path);
+    if (!url.scheme().isEmpty() && url.scheme().size() > 1 && !url.isLocalFile())
+        return path; // An online picture: applying the rules to those would mean downloading it.
+    QString file = url.isLocalFile() ? url.toLocalFile() : path;
+    const QString folder = imageFolder();
+    if (!folder.isEmpty() && Settings::instance().flag(pref::ImageApplyLocal)
+        && QFileInfo(file).absolutePath() != QDir(folder).absolutePath() && QFileInfo(file).isFile()) {
+        QDir().mkpath(folder);
+        const QFileInfo source(file);
+        QString target = QDir(folder).filePath(source.fileName());
+        for (int n = 1; QFileInfo::exists(target); ++n)
+            target = QDir(folder).filePath(QStringLiteral("%1-%2.%3").arg(source.completeBaseName()).arg(n).arg(source.suffix()));
+        if (QFile::copy(file, target))
+            file = target;
+    }
+    return imageReference(file);
 }
 
 void MainWindow::exportHtml()

@@ -9,6 +9,8 @@
 #include <QListWidget>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QImage>
 #include <QLineEdit>
 #include <QTimer>
 #include <QTemporaryDir>
@@ -168,6 +170,52 @@ private slots:
 
         QTest::keyClick(page, Qt::Key_Escape);
         QVERIFY(!page->isVisibleTo(&window));
+    }
+
+    void imageRules()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath(QStringLiteral("elsewhere"));
+        const QString picture = dir.filePath(QStringLiteral("elsewhere/pic one.png"));
+        QImage image(4, 4, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(picture));
+        const QString document = dir.filePath(QStringLiteral("notes.md"));
+        writeFile(document, QStringLiteral("text\n"));
+
+        Settings &settings = Settings::instance();
+        settings.setValue(pref::ImageInsert, QStringLiteral("named"));
+        settings.setValue(pref::ImageDotSlash, true);
+        MainWindow window;
+        QVERIFY(window.openFile(document));
+        window.editor()->setCaret({0, 4});
+        window.editor()->insertImage(picture);
+        // Copied into ./notes.assets and written relative to the document.
+        QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("notes.assets/pic one.png"))));
+        QVERIFY2(window.editor()->markdown().contains(QStringLiteral("./notes.assets/pic")),
+                 qPrintable(window.editor()->markdown()));
+
+        // Without a rule the picture stays where it is.
+        settings.setValue(pref::ImageInsert, QStringLiteral("none"));
+        window.editor()->insertImage(picture);
+        QVERIFY(window.editor()->markdown().contains(QStringLiteral("./elsewhere/pic")));
+        settings.reset(pref::ImageInsert);
+        settings.reset(pref::ImageDotSlash);
+    }
+
+    void lineEndingsKept()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("windows.md"));
+        writeFile(path, QStringLiteral("# Title\r\n\r\nline\r\n"));
+        MainWindow window;
+        QVERIFY(window.openFile(path));
+        window.editor()->setCaret({1, 4});
+        window.editor()->typeText(QStringLiteral("s"));
+        triggerAction(window, QStringLiteral("Save"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("# Title\r\n\r\nlines\r\n"));
     }
 
     void insertTableDialog()
