@@ -509,6 +509,37 @@ private slots:
         QCOMPARE(r->toDoc(block.text.indexOf(QLatin1String("Second"))), shown.indexOf(QLatin1String("Second")));
     }
 
+    void estimatesStayClose()
+    {
+        // Blocks off screen stand at estimated heights; restyling a kind of
+        // block must keep its estimate near what it measures, in every theme.
+        QFile file(QStringLiteral(OT_TEST_DATA "/survey.md"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QList<Block> blocks = blocksFromMarkdown(QString::fromUtf8(file.readAll()));
+        ImageStore images;
+        for (const QString &name : EditorTheme::names()) {
+            const EditorTheme theme = EditorTheme::byName(name);
+            const HeightEstimator estimator(theme, 700, 1.0);
+            RenderContext context;
+            context.theme = &theme;
+            context.width = 700;
+            context.images = &images;
+            context.baseDir = QStringLiteral(OT_TEST_DATA);
+            for (const Block &block : blocks) {
+                if (block.kind == BlockKind::MathBlock || isTableOfContents(block)
+                    || block.text.contains(QLatin1String("![")) || block.text.contains(QLatin1Char('$')))
+                    continue; // formulas, pictures and the headings list are guesses by nature
+                const qreal measured = renderBlock(block, context)->height;
+                const qreal estimate = estimator.estimate(block, 0, 0);
+                QVERIFY2(std::abs(estimate - measured) <= std::max(8.0, measured * 0.2),
+                         qPrintable(QStringLiteral("%1 %2: estimated %3, measured %4")
+                                        .arg(name, kindName(block.kind))
+                                        .arg(estimate)
+                                        .arg(measured)));
+            }
+        }
+    }
+
     void countsMatchTypora()
     {
         // The survey document, whose counts were read off Typora 1.9.3.

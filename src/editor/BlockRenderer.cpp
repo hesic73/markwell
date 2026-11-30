@@ -1588,7 +1588,8 @@ qreal HeightEstimator::textHeight(QStringView text, qreal width) const
                 if (close > i)
                     i = close;
             } else if (c != u'*' && c != u'`' && c != u'~') {
-                length += 1;
+                // CJK characters are square, about twice as wide as the average Latin letter.
+                length += c.unicode() >= 0x2e80 && !c.isSurrogate() ? 2 : 1;
             }
         }
         // Tall formulas make their lines taller.
