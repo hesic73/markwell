@@ -4,13 +4,11 @@
 #include "MarkdownEditor.h"
 #include "MathRenderer.h"
 
-#include <QBuffer>
 #include <QDate>
 #include <QLocale>
 #include <QPagedPaintDevice>
 #include <QPainter>
 #include <QRegularExpression>
-#include <QSvgGenerator>
 
 namespace ot {
 
@@ -21,30 +19,25 @@ QString escape(const QString &text)
     return text.toHtmlEscaped();
 }
 
-QString mathSvg(const QString &latex, bool display, const EditorTheme &theme)
+QString mathSvg(const QString &latex, bool display, const EditorTheme &theme, int svgId)
 {
     const qreal size = theme.fontSize * (display ? 1.2 : 1.08);
-    const std::shared_ptr<const Formula> formula = math::typeset(latex, display, size, theme.text);
-    if (!formula)
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display);
+    if (!formula || formula->hasFatalError())
         return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
-    QBuffer buffer;
-    buffer.open(QIODevice::WriteOnly);
-    QSvgGenerator generator;
-    generator.setOutputDevice(&buffer);
-    // Its sizes are written in millimetres; at 96 dpi they come out as CSS pixels.
-    generator.setResolution(96);
-    const QSizeF extent(formula->width() + 2, formula->ascent() + formula->descent() + 2);
-    generator.setSize(extent.toSize() + QSize(1, 1));
-    generator.setViewBox(QRectF(QPointF(0, 0), extent));
-    {
-        QPainter painter(&generator);
-        formula->draw(&painter, QPointF(1, 1 + formula->ascent()), 1.0);
-    }
-    QString svg = QString::fromUtf8(buffer.data());
+    constexpr qreal padding = 0.1;
+    QString svg = formula->toSvg(size, theme.text, padding, true);
+    if (svg.isEmpty())
+        return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
+    // Scope glyph <defs> IDs per formula so multiple SVGs in one HTML page never collide.
+    const QString prefix = QStringLiteral("otm%1_g").arg(svgId);
+    svg.replace(QLatin1String("id=\"g"), QStringLiteral("id=\"%1").arg(prefix));
+    svg.replace(QLatin1String("xlink:href=\"#g"), QStringLiteral("xlink:href=\"#%1").arg(prefix));
     const qsizetype start = svg.indexOf(QLatin1String("<svg"));
     if (start > 0)
         svg = svg.mid(start);
-    const qreal depth = formula->descent() + 1;
+    const qreal descentEm = formula->hasTags() ? formula->tagDescent() : formula->descent();
+    const qreal depth = (descentEm + padding) * size;
     const QString style = display ? QStringLiteral("display:block;margin:0 auto;")
                                   : QStringLiteral("vertical-align:-%1px;").arg(depth, 0, 'f', 1);
     svg.replace(0, 4, QStringLiteral("<svg style=\"%1\"").arg(style));
@@ -113,7 +106,7 @@ public:
                 break;
             }
             case InlineType::Math:
-                out += mathSvg(node.target, node.title == QLatin1String("display"), m_theme);
+                out += mathSvg(node.target, node.title == QLatin1String("display"), m_theme, ++m_svgId);
                 break;
             case InlineType::Link:
                 out += QStringLiteral("<a href=\"%1\"%2>").arg(escape(node.target),
@@ -214,7 +207,8 @@ public:
             case BlockKind::MathBlock: {
                 const MathInfo info = mathInfo(block.text);
                 out += QStringLiteral("<div class=\"math\">")
-                    + mathSvg(block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed(), true, m_theme)
+                    + mathSvg(block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed(), true, m_theme,
+                              ++m_svgId)
                     + QStringLiteral("</div>\n");
                 break;
             }
@@ -259,6 +253,7 @@ public:
 private:
     const EditorTheme &m_theme;
     const LinkReferences &m_references;
+    int m_svgId = 0;
 };
 
 QString css(const EditorTheme &t)
