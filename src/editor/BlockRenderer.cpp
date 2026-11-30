@@ -117,6 +117,8 @@ private:
     qreal m_zoom;
     qreal m_fontSize;
     QTextCursor m_cursor;
+    /// Open while formulas are being inserted; see insertFormula().
+    QTextCursor m_editBlock;
     bool m_codeMode = false;
     qreal m_docWidth = 0;
     qreal m_bottomPad = 0;
@@ -135,6 +137,20 @@ private:
         m_rightPad = right;
         m_docWidth = std::max<qreal>(40, m_context.width - left - right);
         m_out.doc->setTextWidth(m_docWidth);
+    }
+
+    /// Inserts a formula. Registering its handler gives the document a layout,
+    /// and from then on every insertion would lay the paragraph out again: long
+    /// paragraphs with math took time quadratic in their length. An edit block
+    /// puts all layout off until finish(). (Not opened for every block: tables
+    /// without math build faster outside one.)
+    bool insertFormula(const QString &latex, bool display, const QTextCharFormat &format, qreal sizeFactor = 0)
+    {
+        if (m_editBlock.isNull()) {
+            m_editBlock = QTextCursor(m_out.doc.get());
+            m_editBlock.beginEditBlock();
+        }
+        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor);
     }
 
     void addRun(int docPos, int docLength, int source, int sourceLength, bool atomic)
@@ -247,7 +263,7 @@ private:
         QTextCharFormat plain = format;
         plain.setAnchor(false);
         plain.clearBackground();
-        if (!insertMath(m_cursor, latex, display, plain, m_docWidth, sizeFactor))
+        if (!insertFormula(latex, display, plain, sizeFactor))
             return false;
         addRun(position, m_cursor.position() - position, sourceFrom, sourceTo - sourceFrom, true);
         return true;
@@ -381,7 +397,7 @@ private:
                         const int at = map.map(node.end);
                         const int position = m_cursor.position();
                         m_cursor.insertText(QStringLiteral(" "), format);
-                        if (insertMath(m_cursor, node.target, display, preview, m_docWidth))
+                        if (insertFormula(node.target, display, preview))
                             addRun(position, m_cursor.position() - position, at, 0, true);
                         else {
                             m_cursor.setPosition(position);
@@ -766,7 +782,7 @@ private:
             preview.setLineHeight(0, QTextBlockFormat::SingleHeight);
             preview.setTopMargin(std::round(10 * m_zoom));
             m_cursor.insertBlock(preview);
-            if (latex.isEmpty() || !insertMath(m_cursor, latex, true, format, m_docWidth)) {
+            if (latex.isEmpty() || !insertFormula(latex, true, format)) {
                 QTextCharFormat note = bodyFormat(latex.isEmpty() ? m_theme.muted : m_theme.error);
                 note.setFontItalic(true);
                 m_cursor.insertText(latex.isEmpty() ? QStringLiteral("(empty formula)") : QStringLiteral("(cannot typeset this formula)"),
@@ -925,6 +941,8 @@ private:
                 QTextCursor(block).setBlockFormat(format);
             }
         }
+        if (!m_editBlock.isNull())
+            m_editBlock.endEditBlock();
         const qreal docHeight = doc->documentLayout()->documentSize().height();
         m_out.bottomPad = m_bottomPad;
         if (m_fixedHeight >= 0)

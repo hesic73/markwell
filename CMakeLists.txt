@@ -48,3 +48,4 @@ install(FILES resources/open-typora.svg DESTINATION share/icons/hicolor/scalable
 
 enable_testing()
 add_subdirectory(tests)
+add_subdirectory(bench)

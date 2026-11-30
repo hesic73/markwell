@@ -1,0 +1,3 @@
+# A benchmark, run by hand rather than by ctest; see bench.cpp.
+add_executable(ot-bench bench.cpp)
+target_link_libraries(ot-bench PRIVATE ot_lib ot_warnings)
