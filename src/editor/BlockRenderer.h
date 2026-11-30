@@ -132,6 +132,8 @@ private:
     qreal m_monoLine = 22;
     qreal m_monoChar = 8;
     qreal m_quoteIndent = 19;
+    qreal m_codePadX = 13;
+    qreal m_codePadY = 8;
     qreal m_headingLine[7] = {};
     qreal m_headingChar[7] = {};
     qreal m_headingPad[7] = {};

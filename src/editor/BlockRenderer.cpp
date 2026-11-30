@@ -26,6 +26,12 @@ constexpr QChar LineSeparator(0x2028);
 /// Line height of headings, by level, relative to their font size.
 constexpr qreal HeadingLineHeights[] = {1.2, 1.2, 1.225, 1.43, 1.4, 1.4, 1.4};
 
+/// Line height of code: the theme's multiple of the code's size, 0.9 of the text's.
+qreal codeLineHeight(const EditorTheme &theme, qreal zoom)
+{
+    return std::round(theme.fontSize * zoom * 0.9 * theme.codeLineHeight);
+}
+
 QCache<QString, QList<InlineNode>> &inlineCache()
 {
     static QCache<QString, QList<InlineNode>> cache(4000);
@@ -50,6 +56,8 @@ QColor tokenColor(Token token, const EditorTheme &theme)
     case Token::Attribute: return theme.hlAttribute;
     case Token::Added: return theme.hlAdded;
     case Token::Removed: return theme.hlRemoved;
+    case Token::Builtin: return theme.hlBuiltin;
+    case Token::Operator: return theme.hlOperator;
     case Token::Plain: break;
     }
     return theme.codeText;
@@ -770,10 +778,10 @@ private:
     void code()
     {
         m_codeMode = true;
-        const qreal padX = std::round(12 * m_zoom);
-        const qreal padTop = std::round(8 * m_zoom);
-        m_out.docOffset.setY(padTop);
-        m_bottomPad = std::round(8 * m_zoom);
+        const qreal padX = std::round(m_theme.codePaddingX * m_zoom);
+        const qreal padY = std::round(m_theme.codePaddingY * m_zoom);
+        m_out.docOffset.setY(padY);
+        m_bottomPad = padY;
         setDocWidth(padX, padX);
         const QFont mono = m_theme.monoFont(m_zoom);
         QTextCharFormat format;
@@ -783,39 +791,36 @@ private:
         QTextOption option = m_out.doc->defaultTextOption();
         option.setTabStopDistance(QFontMetricsF(mono).horizontalAdvance(QLatin1Char(' ')) * 4);
         m_out.doc->setDefaultTextOption(option);
-        m_cursor.setBlockFormat(lineFormat(std::round(mono.pixelSize() * 1.5)));
+        m_cursor.setBlockFormat(lineFormat(codeLineHeight(m_theme, m_zoom)));
 
         Segment code{0, int(m_block.text.size())};
         QString language;
+        // Typora hides the fences of a code block even while it is edited (the
+        // language has a field of its own), but shows them while one is being typed.
+        bool showFences = active();
         if (m_block.kind == BlockKind::CodeFence) {
             const FenceInfo info = fenceInfo(m_block.text);
             code = info.code;
             language = info.language;
+            showFences = showFences && !info.codeLines;
         } else if (m_block.kind == BlockKind::FrontMatter) {
             const int first = int(m_block.text.indexOf(QLatin1Char('\n')));
             const int last = int(m_block.text.lastIndexOf(QLatin1Char('\n')));
             code = first < last ? Segment{first + 1, last} : Segment{first, first};
-            language = QStringLiteral("yaml");
+            // Typora shows front matter as plain, muted text, its keys not coloured.
+            format.setForeground(m_theme.muted);
         }
-        if (active() && code.start > 0)
+        if (showFences && code.start > 0)
             source(0, code.start, markerFormat(format));
         codeText(code.start, code.end, language, format);
-        if (active() && code.end < m_block.text.size())
+        if (showFences && code.end < m_block.text.size())
             source(code.end, int(m_block.text.size()), markerFormat(format));
 
-        const bool showLanguage = active() && m_block.kind == BlockKind::CodeFence;
-        m_decorate = [this, language, showLanguage] {
+        m_decorate = [this] {
             Decoration box;
             box.type = Decoration::CodeBox;
             box.rect = QRectF(0, 0, m_context.width, m_out.height);
             m_out.decorations.prepend(box);
-            if (showLanguage) {
-                Decoration label;
-                label.type = Decoration::Label;
-                label.text = language.isEmpty() ? QStringLiteral("plain text") : language;
-                label.rect = QRectF(0, 0, m_context.width - std::round(8 * m_zoom), m_out.height - std::round(4 * m_zoom));
-                m_out.decorations.append(label);
-            }
         };
     }
 
@@ -1275,7 +1280,9 @@ HeightEstimator::HeightEstimator(const EditorTheme &theme, qreal width, qreal zo
     m_bodyLine = std::round(m_fontSize * theme.lineHeight);
     m_bodyChar = QFontMetricsF(theme.bodyFont(zoom)).horizontalAdvance(sample) / sample.size();
     const QFont mono = theme.monoFont(zoom);
-    m_monoLine = std::round(mono.pixelSize() * 1.5);
+    m_monoLine = codeLineHeight(theme, zoom);
+    m_codePadX = std::round(theme.codePaddingX * zoom);
+    m_codePadY = std::round(theme.codePaddingY * zoom);
     m_monoChar = QFontMetricsF(mono).horizontalAdvance(QLatin1Char('x'));
     m_quoteIndent = theme.quoteIndent;
     for (int level = 1; level <= 6; ++level) {
@@ -1380,14 +1387,14 @@ qreal HeightEstimator::estimate(const Block &block, int listDepth, int tocEntrie
         // The fences are not shown.
         qsizetype lines = 0;
         qreal height = 0;
-        const qreal width = m_width - 2 * std::round(12 * m_zoom);
+        const qreal width = m_width - 2 * m_codePadX;
         for (const QStringView line : QStringView(text).tokenize(u'\n')) {
             ++lines;
             height += wrappedLines(line.size(), m_monoChar, width) * m_monoLine;
         }
         if (block.kind != BlockKind::IndentedCode && lines >= 2)
             height -= 2 * m_monoLine;
-        return std::ceil(std::max(height, m_monoLine) + 2 * std::round(8 * m_zoom));
+        return std::ceil(std::max(height, m_monoLine) + 2 * m_codePadY);
     }
     case BlockKind::MathBlock: {
         // Display math is larger than the text; rows of a matrix less so, fractions and integrals more.

@@ -564,6 +564,7 @@ FenceInfo fenceInfo(const QString &text)
             info.code = {int(firstBreak), int(firstBreak)}; // no code lines at all
         else
             info.code = {codeStart, int(lastBreak)};
+        info.codeLines = lastBreak > firstBreak;
     } else {
         info.code = {codeStart, int(text.size())};
     }
@@ -851,6 +852,12 @@ QList<Segment> caretSegments(const Block &block)
         }
         if (segments.isEmpty())
             segments.append({0, int(text.size())});
+        break;
+    }
+    case BlockKind::CodeFence: {
+        // As in Typora, the fences stay hidden; the language is edited in a field of its own.
+        const FenceInfo info = fenceInfo(text);
+        segments.append(info.codeLines ? info.code : Segment{0, int(text.size())});
         break;
     }
     default:

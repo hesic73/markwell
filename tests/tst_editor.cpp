@@ -1,8 +1,10 @@
+#include "EditorOverlays.h"
 #include "MarkdownEditor.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QFile>
+#include <QMenu>
 #include <QTest>
 
 using namespace ot;
@@ -231,6 +233,88 @@ private slots:
         QCOMPARE(tableInfo(e->blocks().first().text).rows.size(), 3);
         e->tableDeleteRow();
         QCOMPARE(tableInfo(e->blocks().first().text).rows.size(), 2);
+    }
+
+    void tableToolBar()
+    {
+        auto e = make(QStringLiteral("para\n\n| a | b |\n| - | - |\n| 1 | 2 |\n"));
+        auto *bar = e->findChild<TableToolBar *>();
+        QVERIFY(!bar || !bar->isVisibleTo(e.get()));
+        const TableInfo info = tableInfo(e->blocks()[1].text);
+        e->setCaret({1, info.rows[1].cells[1].start});
+        bar = e->findChild<TableToolBar *>();
+        QVERIFY(bar && bar->isVisibleTo(e.get()));
+        QCOMPARE(e->tableSize(), QSize(2, 2));
+        // It stands in the room above the table, not over it.
+        QVERIFY(bar->geometry().bottom() < e->viewport()->mapFrom(e.get(), QPoint()).y() + 1000);
+
+        // Align the caret's column; the button is a toggle.
+        QTest::mouseClick(bar, Qt::LeftButton, {}, bar->buttonRect(TableToolBar::AlignCenter).center());
+        QCOMPARE(tableInfo(e->blocks()[1].text).aligns.value(1), Align::Center);
+        QCOMPARE(e->tableColumnAlign(), Align::Center);
+        QTest::mouseClick(bar, Qt::LeftButton, {}, bar->buttonRect(TableToolBar::AlignCenter).center());
+        QCOMPARE(tableInfo(e->blocks()[1].text).aligns.value(1), Align::None);
+
+        // The size grid: rows count the header.
+        emit bar->resizeRequested(4, 3);
+        QCOMPARE(e->tableSize(), QSize(3, 4));
+        QCOMPARE(tableInfo(e->blocks()[1].text).rows[1].cells.size(), 3);
+        QVERIFY(e->markdown().contains(QLatin1String("| 1 ")));
+        e->tableResize(2, 1);
+        QCOMPARE(e->tableSize(), QSize(1, 2));
+        QVERIFY(!e->markdown().contains(QLatin1Char('b')));
+
+        // More Actions holds the table commands.
+        QMenu menu;
+        e->fillTableMenu(&menu);
+        QStringList labels;
+        for (QAction *action : menu.actions())
+            labels.append(action->text());
+        QVERIFY(labels.contains(QStringLiteral("Add Row Below")));
+        QVERIFY(labels.contains(QStringLiteral("Delete Table")));
+
+        QTest::mouseClick(bar, Qt::LeftButton, {}, bar->buttonRect(TableToolBar::Delete).center());
+        QCOMPARE(kinds(*e), (QList<BlockKind>{BlockKind::Paragraph, BlockKind::Paragraph}));
+        QVERIFY(!bar->isVisibleTo(e.get()));
+    }
+
+    void codeFenceHidesFences()
+    {
+        auto e = make(QStringLiteral("```python\nx = 1\n```\n"));
+        // The caret stays in the code: the fences are not shown while editing.
+        e->setCaret({0, 0});
+        QCOMPARE(e->caret().offset, 10);
+        QTest::keyClick(e.get(), Qt::Key_Left);
+        QCOMPARE(e->caret().offset, 10);
+        QTest::keyClick(e.get(), Qt::Key_End);
+        QCOMPARE(e->caret().offset, 15);
+        const EditorTheme theme = EditorTheme::github();
+        RenderContext context;
+        context.theme = &theme;
+        context.caret = 12;
+        const auto r = renderBlock(e->blocks().first(), context);
+        QCOMPARE(r->doc->toPlainText(), QStringLiteral("x = 1"));
+        // Source offsets in the code map to the code as shown, one to one.
+        QCOMPARE(r->toDoc(12), 2);
+        QCOMPARE(r->toSource(2), 12);
+
+        // The language is edited in a field of its own.
+        auto *field = e->findChild<CodeLanguageField *>();
+        QVERIFY(field && field->isVisibleTo(e.get()));
+        QCOMPARE(field->text(), QStringLiteral("python"));
+        field->setText(QStringLiteral("rust"));
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(e->markdown(), QStringLiteral("```rust\nx = 1\n```\n"));
+        QCOMPARE(e->caret().offset, 13); // where it was in the code: the end of "x = 1"
+        // Escape leaves the language as it was.
+        field->setText(QStringLiteral("go"));
+        QTest::keyClick(field, Qt::Key_Escape);
+        QCOMPARE(field->text(), QStringLiteral("rust"));
+        QCOMPARE(e->markdown(), QStringLiteral("```rust\nx = 1\n```\n"));
+        // A fence still being typed shows as typed.
+        auto typing = make(QStringLiteral("```py\n"));
+        typing->setCaret({0, 5});
+        QCOMPARE(typing->caret().offset, 5);
     }
 
     void tableMoveRowsAndColumns()

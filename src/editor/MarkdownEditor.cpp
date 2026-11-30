@@ -1,5 +1,6 @@
 #include "MarkdownEditor.h"
 
+#include "EditorOverlays.h"
 #include "ImageStore.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -274,6 +275,10 @@ void MarkdownEditor::setTheme(const EditorTheme &theme)
     palette.setColor(QPalette::Base, theme.background);
     palette.setColor(QPalette::Window, theme.background);
     viewport()->setPalette(palette);
+    if (m_languageField)
+        m_languageField->setTheme(m_theme, m_zoom);
+    if (m_tableBar)
+        m_tableBar->setTheme(m_theme, m_zoom);
     relayout();
 }
 
@@ -284,6 +289,10 @@ void MarkdownEditor::setZoom(qreal zoom)
         return;
     m_zoom = zoom;
     ++m_themeGeneration;
+    if (m_languageField)
+        m_languageField->setTheme(m_theme, m_zoom);
+    if (m_tableBar)
+        m_tableBar->setTheme(m_theme, m_zoom);
     relayout();
     ensureCaretVisible();
 }
@@ -439,7 +448,7 @@ MarkdownEditor::SlotKey MarkdownEditor::slotKey(int index) const
             headings += QString::number(entry.level) + entry.title + QLatin1Char('\n');
         key.reveal = QStringLiteral("toc:%1|").arg(qHash(headings));
     }
-    if (index == m_caret.block) {
+    if (index == m_caret.block && m_reveal) {
         key.reveal += revealKey(m_blocks[index], m_caret.offset, &m_references);
         if (!m_preedit.isEmpty())
             key.reveal += QStringLiteral("|ime:%1:%2:%3").arg(m_caret.offset).arg(m_preeditCursor).arg(m_preedit);
@@ -459,7 +468,7 @@ void MarkdownEditor::ensureRendered(int index)
     context.theme = &m_theme;
     context.width = columnWidth();
     context.zoom = m_zoom;
-    context.caret = index == m_caret.block ? m_caret.offset : -1;
+    context.caret = index == m_caret.block && m_reveal ? m_caret.offset : -1;
     context.listNumber = key.listNumber;
     context.listDepth = key.listDepth;
     context.baseDir = m_baseDir;
@@ -866,6 +875,99 @@ void MarkdownEditor::relayout()
     render(m_caret.block);
     --m_batch;
     layoutViewport();
+    updateOverlays();
+}
+
+void MarkdownEditor::updateOverlays()
+{
+    if (m_blocks.isEmpty() || m_caret.block >= m_geometry.size())
+        return;
+    const Block &block = m_blocks[m_caret.block];
+    const qreal top = blockY(m_caret.block) - verticalScrollBar()->value();
+    const qreal left = columnLeft();
+    const qreal width = columnWidth();
+
+    // The code block's language, under its bottom right corner.
+    FenceInfo fence;
+    if (block.kind == BlockKind::CodeFence)
+        fence = fenceInfo(block.text);
+    if (m_reveal && fence.codeLines) {
+        if (!m_languageField) {
+            m_languageField = new CodeLanguageField(viewport());
+            m_languageField->setObjectName(QStringLiteral("codeLanguage"));
+            m_languageField->setTheme(m_theme, m_zoom);
+            connect(m_languageField, &CodeLanguageField::committed, this, [this](const QString &language) {
+                setCodeLanguage(language);
+                setFocus(Qt::OtherFocusReason);
+            });
+            connect(m_languageField, &CodeLanguageField::cancelled, this, [this] { setFocus(Qt::OtherFocusReason); });
+        }
+        const QSize size(qRound(180 * m_zoom), qRound(24 * m_zoom));
+        m_languageField->setLanguage(fence.language);
+        m_languageField->setGeometry(QRect(QPoint(qRound(left + width) - size.width(),
+                                                  qRound(top + m_geometry[m_caret.block].height + 3 * m_zoom)),
+                                           size));
+        m_languageField->show();
+    } else if (m_languageField && m_languageField->isVisible()) {
+        const bool hadFocus = m_languageField->hasFocus();
+        m_languageField->hide();
+        if (hadFocus)
+            setFocus(Qt::OtherFocusReason);
+    }
+
+    // The table's tools, in the room above it.
+    if (m_reveal && block.kind == BlockKind::Table) {
+        if (!m_tableBar) {
+            m_tableBar = new TableToolBar(viewport());
+            m_tableBar->setObjectName(QStringLiteral("tableTools"));
+            m_tableBar->setTheme(m_theme, m_zoom);
+            connect(m_tableBar, &TableToolBar::resizeRequested, this, [this](int rows, int columns) {
+                tableResize(rows, columns);
+                setFocus(Qt::OtherFocusReason);
+            });
+            connect(m_tableBar, &TableToolBar::alignRequested, this, [this](Align align) { tableAlign(align); });
+            connect(m_tableBar, &TableToolBar::deleteRequested, this, [this] { tableDelete(); });
+            connect(m_tableBar, &TableToolBar::moreRequested, this, [this](const QPoint &at) {
+                QMenu menu(this);
+                fillTableMenu(&menu);
+                if (!menu.isEmpty())
+                    menu.exec(at - QPoint(menu.sizeHint().width(), 0));
+            });
+        }
+        const int height = qRound(20 * m_zoom);
+        const QSize size = tableSize();
+        m_tableBar->setState(tableColumnAlign(), size.height(), size.width());
+        m_tableBar->setGeometry(qRound(left), qRound(top - height - 1 * m_zoom), qRound(width), height);
+        m_tableBar->show();
+    } else if (m_tableBar) {
+        m_tableBar->hide();
+    }
+}
+
+void MarkdownEditor::setCodeLanguage(const QString &language)
+{
+    Block &block = m_blocks[m_caret.block];
+    if (block.kind != BlockKind::CodeFence)
+        return;
+    const FenceInfo info = fenceInfo(block.text);
+    QString name = language.simplified().section(QLatin1Char(' '), 0, 0);
+    // A backtick would end a backtick fence's info string.
+    if (info.fenceChar == QLatin1Char('`'))
+        name.remove(QLatin1Char('`'));
+    qsizetype lineEnd = block.text.indexOf(QLatin1Char('\n'));
+    if (lineEnd < 0)
+        lineEnd = block.text.size();
+    const QString line = QString(info.indent, QLatin1Char(' ')) + QString(info.fenceLength, info.fenceChar) + name;
+    if (QStringView(block.text).left(lineEnd) == line)
+        return;
+    beginEdit(EditKind::Other);
+    const int delta = int(line.size() - lineEnd);
+    block.text.replace(0, lineEnd, line);
+    touch(block);
+    m_caret.offset += delta;
+    if (m_anchor.block == m_caret.block)
+        m_anchor.offset += delta;
+    endEdit();
 }
 
 int MarkdownEditor::blockAtY(qreal contentY) const
@@ -2848,6 +2950,72 @@ void MarkdownEditor::tableDelete()
     endEdit();
 }
 
+void MarkdownEditor::tableResize(int rows, int columns)
+{
+    if (!inTable() || rows < 1 || columns < 1)
+        return;
+    const int index = m_caret.block;
+    Block &block = m_blocks[index];
+    TableCells table = readTable(block, m_caret.offset);
+    // Rows and columns come and go at the bottom and the right, as in Typora.
+    table.rows.resize(rows);
+    for (QStringList &row : table.rows)
+        row.resize(columns);
+    table.aligns.resize(columns, Align::None);
+    QList<QList<Segment>> cells;
+    const QString text = tableText(table.rows, table.aligns, &cells);
+    if (text == block.text)
+        return;
+    beginEdit(EditKind::Other);
+    block.text = text;
+    touch(block);
+    const int row = std::min(table.row, rows - 1);
+    m_caret = m_anchor = {index, cells[row][std::min(table.column, columns - 1)].end};
+    endEdit();
+}
+
+QSize MarkdownEditor::tableSize() const
+{
+    if (!inTable())
+        return {};
+    const TableInfo info = tableInfo(m_blocks[m_caret.block].text);
+    return QSize(info.columns, int(info.rows.size()));
+}
+
+Align MarkdownEditor::tableColumnAlign() const
+{
+    if (!inTable())
+        return Align::None;
+    const TableCells table = readTable(m_blocks[m_caret.block], m_caret.offset);
+    return table.aligns.value(table.column, Align::None);
+}
+
+void MarkdownEditor::fillTableMenu(QMenu *menu)
+{
+    if (m_tableMenu) {
+        m_tableMenu(menu);
+        return;
+    }
+    // Typora's "More Actions", on the editor's own table commands.
+    menu->addAction(tr("Add Row Above"), this, [this] { tableInsertRow(false); });
+    menu->addAction(tr("Add Row Below"), QKeySequence(Qt::CTRL | Qt::Key_Return), this, [this] { tableInsertRow(true); });
+    menu->addAction(tr("Add Column Before"), this, [this] { tableInsertColumn(false); });
+    menu->addAction(tr("Add Column After"), this, [this] { tableInsertColumn(true); });
+    menu->addSeparator();
+    menu->addAction(tr("Move Row Up"), QKeySequence(Qt::ALT | Qt::Key_Up), this, [this] { tableMoveRow(-1); });
+    menu->addAction(tr("Move Row Down"), QKeySequence(Qt::ALT | Qt::Key_Down), this, [this] { tableMoveRow(1); });
+    menu->addAction(tr("Move Column Left"), QKeySequence(Qt::ALT | Qt::Key_Left), this, [this] { tableMoveColumn(-1); });
+    menu->addAction(tr("Move Column Right"), QKeySequence(Qt::ALT | Qt::Key_Right), this, [this] { tableMoveColumn(1); });
+    menu->addSeparator();
+    menu->addAction(tr("Delete Row"), this, [this] { tableDeleteRow(); });
+    menu->addAction(tr("Delete Column"), this, [this] { tableDeleteColumn(); });
+    menu->addSeparator();
+    menu->addAction(tr("Copy Table"), this, [this] { copyTable(); });
+    menu->addAction(tr("Prettify Source Code"), this, [this] { formatTable(m_caret.block); });
+    menu->addSeparator();
+    menu->addAction(tr("Delete Table"), this, [this] { tableDelete(); });
+}
+
 void MarkdownEditor::copyTable()
 {
     if (!inTable())
@@ -3401,6 +3569,7 @@ void MarkdownEditor::scrollContentsBy(int, int)
         captureAnchor();
         layoutViewport();
     }
+    updateOverlays();
     viewport()->update();
     if (QInputMethod *im = QGuiApplication::inputMethod(); im && hasFocus())
         im->update(Qt::ImCursorRectangle);
@@ -3766,6 +3935,18 @@ void MarkdownEditor::focusOutEvent(QFocusEvent *event)
     QAbstractScrollArea::focusOutEvent(event);
     m_blink.stop();
     viewport()->update();
+}
+
+void MarkdownEditor::changeEvent(QEvent *event)
+{
+    QAbstractScrollArea::changeEvent(event);
+    // As Typora: while the window is in the background, the block with the
+    // caret shows as it reads, its syntax hidden.
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() != m_reveal) {
+        m_reveal = isActiveWindow();
+        relayout();
+        viewport()->update();
+    }
 }
 
 void MarkdownEditor::timerEvent(QTimerEvent *event)

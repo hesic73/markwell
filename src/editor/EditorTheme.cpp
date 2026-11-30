@@ -53,14 +53,17 @@ QStringList available(const QStringList &families)
 void setCodeColors(EditorTheme &t, bool dark)
 {
     if (dark) {
-        t.hlKeyword = QColor(0xc6, 0x78, 0xdd);
-        t.hlString = QColor(0x98, 0xc3, 0x79);
-        t.hlNumber = QColor(0xd1, 0x9a, 0x66);
-        t.hlComment = QColor(0x7f, 0x84, 0x8e);
-        t.hlTitle = QColor(0x61, 0xaf, 0xef);
-        t.hlAttribute = QColor(0xe0, 0x6c, 0x75);
-        t.hlAdded = QColor(0x98, 0xc3, 0x79);
-        t.hlRemoved = QColor(0xe0, 0x6c, 0x75);
+        // Typora Night's code colours.
+        t.hlKeyword = QColor(0xc8, 0x8f, 0xd0);
+        t.hlString = QColor(0xd2, 0x6b, 0x6b);
+        t.hlNumber = QColor(0x64, 0xab, 0x8f);
+        t.hlComment = QColor(0xda, 0x92, 0x4a);
+        t.hlTitle = QColor(0x5e, 0x8e, 0xbd);
+        t.hlAttribute = QColor(0x8d, 0xb8, 0xb3);
+        t.hlAdded = QColor(0x64, 0xab, 0x8f);
+        t.hlRemoved = QColor(0xd2, 0x6b, 0x6b);
+        t.hlBuiltin = QColor(0xf3, 0xb3, 0xf8);
+        t.hlOperator = t.codeText;
     } else {
         // The colours of CodeMirror's default theme, which Typora's code blocks use.
         t.hlKeyword = QColor(0x77, 0x00, 0x88);
@@ -71,6 +74,8 @@ void setCodeColors(EditorTheme &t, bool dark)
         t.hlAttribute = QColor(0x00, 0x00, 0xcc);
         t.hlAdded = QColor(0x22, 0x99, 0x22);
         t.hlRemoved = QColor(0xaa, 0x22, 0x22);
+        t.hlBuiltin = QColor(0x33, 0x00, 0xaa);
+        t.hlOperator = QColor(0x98, 0x1a, 0x1a);
     }
 }
 
@@ -139,7 +144,7 @@ EditorTheme EditorTheme::github()
     t.rule = QColor(0xe7, 0xe7, 0xe7);
     t.headingRule = QColor(0xee, 0xee, 0xee);
     t.tableBorder = QColor(0xdf, 0xe2, 0xe5);
-    t.tableHeaderBackground = QColor(0xff, 0xff, 0xff);
+    t.tableHeaderBackground = QColor(0xf8, 0xf8, 0xf8);
     t.tableStripe = QColor(0xf8, 0xf8, 0xf8);
     t.highlightBackground = QColor(0xff, 0xff, 0x00);
     t.error = QColor(0xcc, 0x33, 0x33);
@@ -171,7 +176,7 @@ EditorTheme EditorTheme::night()
     t.findCurrent = QColor(0xa0, 0x6d, 0x1a);
     t.codeBackground = QColor(0x33, 0x33, 0x33);
     t.codeBorder = QColor(0x33, 0x33, 0x33);
-    t.codeText = QColor(0xd0, 0xd0, 0xd0);
+    t.codeText = QColor(0xb8, 0xbf, 0xc6);
     t.inlineCodeBackground = QColor(0x2f, 0x35, 0x3a);
     t.inlineCodeText = QColor(0xd4, 0xd4, 0xd4);
     t.quoteBar = QColor(0x47, 0x4d, 0x54);
@@ -193,6 +198,16 @@ EditorTheme EditorTheme::night()
     t.lineHeight = 1.625;
     t.quoteBarWidth = 2;
     t.quoteIndent = 32;
+    t.codeLineHeight = 1.8;
+    t.codePaddingX = 34;
+    t.codePaddingY = 10;
+    // Night sets its text in Helvetica Neue (Arial, or its metric twin Liberation Sans, here), with plain headings.
+    t.bodyFamilies = withFallbacks({QStringLiteral("Helvetica Neue"), QStringLiteral("Helvetica"), QStringLiteral("Arial"),
+                                    QStringLiteral("Liberation Sans"), QStringLiteral("Segoe UI"), QStringLiteral("Noto Sans")},
+                                   false);
+    t.headingRuleLevels = 0;
+    t.squareCheckboxes = true;
+    t.squareBullets = true;
     return t;
 }
 

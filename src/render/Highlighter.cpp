@@ -15,6 +15,10 @@ namespace {
 struct Language {
     QSet<QString> keywords;
     QSet<QString> literals;
+    /// Functions and types every program has, such as Python's `str` and `len`.
+    QSet<QString> builtins;
+    /// Runs of + - * / = < > ! & | ^ ~ % are operators.
+    bool operators = true;
     QStringList lineComments;
     QString blockOpen;
     QString blockClose;
@@ -71,6 +75,9 @@ const QHash<QString, Language> &languages()
             "void while with yield boolean number string symbol object bigint",
             "true false null undefined NaN Infinity");
         js.backtickStrings = true;
+        js.builtins = words(
+            "Array ArrayBuffer Boolean Date Error JSON Map Math Number Object Promise Proxy Reflect RegExp Set String "
+            "Symbol WeakMap WeakSet console document window globalThis parseInt parseFloat isNaN isFinite require");
         for (const char *name : {"js", "javascript", "jsx", "ts", "typescript", "tsx", "mjs", "cjs"})
             t.insert(QString::fromLatin1(name), js);
 
@@ -79,6 +86,13 @@ const QHash<QString, Language> &languages()
             "and as assert async await break case class continue def del elif else except finally for from global if "
             "import in is lambda match nonlocal not or pass raise return try while with yield self cls");
         python.literals = words("True False None");
+        python.builtins = words(
+            "abs all any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr "
+            "dict dir divmod enumerate eval exec filter float format frozenset getattr globals hasattr hash help hex "
+            "id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord "
+            "pow print property range repr reversed round set setattr slice sorted staticmethod str sum super tuple "
+            "type vars zip __import__ NotImplemented Ellipsis __name__ Exception ValueError TypeError KeyError "
+            "IndexError RuntimeError StopIteration");
         python.lineComments = {QStringLiteral("#")};
         python.tripleQuotes = true;
         for (const char *name : {"py", "python", "python3"})
@@ -116,6 +130,7 @@ const QHash<QString, Language> &languages()
             "if then else elif fi for while until do done case esac function in select time return exit export local "
             "readonly declare unset shift source alias set cd echo printf read test sudo");
         shell.literals = words("true false");
+        shell.operators = false; // "-l" is an option, not a minus
         shell.lineComments = {QStringLiteral("#")};
         for (const char *name : {"sh", "bash", "zsh", "shell", "console", "fish"})
             t.insert(QString::fromLatin1(name), shell);
@@ -282,7 +297,26 @@ private:
             lexWord();
             return;
         }
+        static const QString operatorChars = QStringLiteral("+-*/=<>!&|^~%");
+        if (m_language.operators && !m_language.markup && !m_language.keyValue && operatorChars.contains(c)) {
+            const qsizetype start = m_position;
+            while (m_position < m_code.size() && operatorChars.contains(m_code.at(m_position)) && !startsWithComment())
+                ++m_position;
+            add(start, m_position, Token::Operator);
+            return;
+        }
         ++m_position;
+    }
+
+    bool startsWithComment() const
+    {
+        if (startsWith(m_language.blockOpen))
+            return true;
+        for (const QString &marker : m_language.lineComments) {
+            if (startsWith(marker))
+                return true;
+        }
+        return false;
     }
 
     void lexString(QChar quote)
@@ -345,6 +379,8 @@ private:
             add(start, m_position, Token::Keyword);
         } else if (m_language.literals.contains(word)) {
             add(start, m_position, Token::Number);
+        } else if (m_language.builtins.contains(word)) {
+            add(start, m_position, Token::Builtin);
         } else if (m_position < m_code.size() && m_code.at(m_position) == QLatin1Char('(')
                    && !m_language.keyValue) {
             add(start, m_position, Token::Title);
@@ -423,6 +459,18 @@ QList<TokenSpan> highlight(const QString &code, const QString &language)
     if (found == languages().constEnd())
         return {};
     return Lexer(code, *found).run();
+}
+
+QStringList codeLanguageNames()
+{
+    QStringList names = languages().keys();
+    for (const char *other : {"markdown", "text", "latex", "tex", "haskell", "matlab", "php", "powershell", "nginx",
+                              "graphql", "protobuf", "cmake", "verilog", "vhdl", "fortran", "julia", "ocaml", "clojure",
+                              "erlang", "groovy", "objective-c", "pascal", "prolog", "scheme", "lisp", "vb", "zig"})
+        names.append(QString::fromLatin1(other));
+    names.removeDuplicates();
+    names.sort();
+    return names;
 }
 
 } // namespace ot

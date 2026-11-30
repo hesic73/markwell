@@ -48,6 +48,8 @@ struct EditorTheme {
     QColor hlAttribute;
     QColor hlAdded;
     QColor hlRemoved;
+    QColor hlBuiltin;
+    QColor hlOperator;
 
     // The window around the document.
     QColor sidebarBackground;
@@ -70,6 +72,13 @@ struct EditorTheme {
     /// Blockquotes: the bar's width, and how far each level's text stands from its bar.
     qreal quoteBarWidth = 4;
     qreal quoteIndent = 19;
+    /// Code blocks: line height relative to the code's font size, and the room around the code.
+    qreal codeLineHeight = 1.6;
+    qreal codePaddingX = 13;
+    qreal codePaddingY = 8;
+    /// Night draws task boxes as outlined squares with a tick, and every bullet as a square.
+    bool squareCheckboxes = false;
+    bool squareBullets = false;
 
     QFont bodyFont(qreal zoom = 1.0) const;
     QFont headingFont(int level, qreal zoom = 1.0) const;

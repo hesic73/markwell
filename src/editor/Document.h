@@ -88,6 +88,9 @@ struct FenceInfo {
     QString language;
     Segment code;            // the lines between the fences, without the final newline
     bool closed = false;
+    /// Closed, with at least one line (maybe empty) between the fences: the
+    /// fences can then be hidden while editing, the caret kept in the code.
+    bool codeLines = false;
 };
 FenceInfo fenceInfo(const QString &text);
 

@@ -18,7 +18,9 @@ class QMimeData;
 
 namespace ot {
 
+class CodeLanguageField;
 class ImageStore;
+class TableToolBar;
 
 /// A place in the document: a block and an offset into its Markdown text.
 struct Pos {
@@ -151,6 +153,18 @@ public:
     void tableMoveColumn(int delta);
     void tableDelete();
     void copyTable();
+    /// Adds or removes rows (the header counts as one) at the bottom and columns at the right.
+    void tableResize(int rows, int columns);
+    /// The caret's table: columns by rows, the header row included; empty outside tables.
+    QSize tableSize() const;
+    Align tableColumnAlign() const;
+    /// Fills the menu of the table toolbar's "More Actions" button; when not
+    /// set, the editor puts its own table commands in it.
+    void setTableMenuBuilder(std::function<void(QMenu *)> builder) { m_tableMenu = std::move(builder); }
+    void fillTableMenu(QMenu *menu);
+
+    /// Sets the language of the code block with the caret, in its opening fence.
+    void setCodeLanguage(const QString &language);
 
     // Find and replace
     struct FindOptions {
@@ -221,6 +235,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
+    void changeEvent(QEvent *event) override;
     void timerEvent(QTimerEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -433,7 +448,16 @@ private:
     ImagePathMapper m_imagePathMapper;
     std::function<void(QMenu *, const QPoint &)> m_contextMenu;
     std::function<QString(const QString &)> m_htmlForCopy;
+    std::function<void(QMenu *)> m_tableMenu;
     QList<TocEntry> m_toc;
+
+    // Widgets over the document for the block with the caret.
+    /// Places (or hides) the code language field and the table toolbar.
+    void updateOverlays();
+    CodeLanguageField *m_languageField = nullptr;
+    TableToolBar *m_tableBar = nullptr;
+    /// Whether the block with the caret shows its syntax: not while the window is inactive, as in Typora.
+    bool m_reveal = true;
 };
 
 } // namespace ot

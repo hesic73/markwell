@@ -2,10 +2,11 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace ot {
 
-enum class Token { Plain, Keyword, String, Number, Comment, Title, Attribute, Added, Removed };
+enum class Token { Plain, Keyword, String, Number, Comment, Title, Attribute, Added, Removed, Builtin, Operator };
 
 struct TokenSpan {
     qsizetype start = 0;
@@ -16,5 +17,8 @@ struct TokenSpan {
 /// Splits source code into colored spans. The spans are in order, do not
 /// overlap, and leave plain text uncovered. Unknown languages yield none.
 QList<TokenSpan> highlight(const QString &code, const QString &language);
+
+/// Language names to offer for code blocks, sorted: those highlighted, and a few common others.
+QStringList codeLanguageNames();
 
 } // namespace ot
