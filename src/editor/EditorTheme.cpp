@@ -191,6 +191,8 @@ EditorTheme EditorTheme::night()
     t.border = QColor(0x25, 0x27, 0x29);
     t.maxWidth = 914;
     t.lineHeight = 1.625;
+    t.quoteBarWidth = 2;
+    t.quoteIndent = 32;
     return t;
 }
 

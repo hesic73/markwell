@@ -67,6 +67,9 @@ struct EditorTheme {
     /// Headings are drawn with a line under them, for these levels.
     int headingRuleLevels = 2;
     bool headingsSerif = false;
+    /// Blockquotes: the bar's width, and how far each level's text stands from its bar.
+    qreal quoteBarWidth = 4;
+    qreal quoteIndent = 19;
 
     QFont bodyFont(qreal zoom = 1.0) const;
     QFont headingFont(int level, qreal zoom = 1.0) const;

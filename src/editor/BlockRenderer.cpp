@@ -133,6 +133,8 @@ private:
     qreal m_fixedHeight = -1;
     /// Set by kinds whose decorations need the finished layout.
     std::function<void()> m_decorate;
+    /// Newlines of the block text that start a new paragraph, with its format.
+    QHash<int, QTextBlockFormat> m_breaks;
 
     bool active() const { return m_context.caret >= 0; }
 
@@ -233,7 +235,24 @@ private:
         QString text = m_block.text.mid(from, to - from);
         if (!m_codeMode)
             text.replace(QLatin1Char('\n'), LineSeparator);
-        m_cursor.insertText(text, format);
+        if (m_breaks.isEmpty()) {
+            m_cursor.insertText(text, format);
+        } else {
+            // Some line breaks start paragraphs (of a quote); a paragraph
+            // break takes one position too, so the run stays one to one.
+            int done = 0;
+            for (int i = 0; i < text.size(); ++i) {
+                const auto found = m_breaks.constFind(from + i);
+                if (found == m_breaks.constEnd())
+                    continue;
+                if (i > done)
+                    m_cursor.insertText(text.mid(done, i - done), format);
+                m_cursor.insertBlock(*found, format);
+                done = i + 1;
+            }
+            if (done < text.size())
+                m_cursor.insertText(text.mid(done), format);
+        }
         addRun(position, int(text.size()), from, int(text.size()), false);
     }
 
@@ -660,20 +679,67 @@ private:
 
     void quote()
     {
+        // As Typora (a blockquote holding paragraphs and blockquotes): runs of
+        // lines at one depth are paragraphs, indented by depth, each depth
+        // with its own bar beside its lines; an empty ">" line is the gap
+        // between paragraphs, not a line of its own.
         const ContentMap map = contentMap(m_block);
-        int depth = 1;
-        for (int d : map.lineDepth)
-            depth = std::max(depth, d);
-        const qreal step = std::round(19 * m_zoom);
-        setDocWidth(step * depth, std::round(15 * m_zoom));
-        m_cursor.setBlockFormat(lineFormat(bodyLineHeight()));
+        const qreal step = std::round(m_theme.quoteIndent * m_zoom);
+        const qreal gap = std::round(0.875 * m_fontSize);
+        setDocWidth(step, std::round(15 * m_zoom));
+        QList<int> paragraphDepths;
+        int maxDepth = 1;
+        int lineStart = 0;
+        int previousDepth = 0;
+        bool previousEmpty = false;
+        for (int line = 0; lineStart <= map.text.size(); ++line) {
+            int lineEnd = int(map.text.indexOf(QLatin1Char('\n'), lineStart));
+            if (lineEnd < 0)
+                lineEnd = int(map.text.size());
+            const int depth = std::max(1, map.lineDepth.value(line, 1));
+            maxDepth = std::max(maxDepth, depth);
+            const bool empty = QStringView(map.text).mid(lineStart, lineEnd - lineStart).trimmed().isEmpty();
+            QTextBlockFormat format = lineFormat(empty ? gap : bodyLineHeight());
+            format.setLeftMargin((depth - 1) * step);
+            if (line == 0) {
+                m_cursor.setBlockFormat(format);
+                paragraphDepths.append(depth);
+            } else if (empty || previousEmpty || depth != previousDepth) {
+                if (!empty && !previousEmpty)
+                    format.setTopMargin(gap);
+                m_breaks.insert(map.map(lineStart - 1), format);
+                paragraphDepths.append(depth);
+            }
+            previousDepth = depth;
+            previousEmpty = empty;
+            lineStart = lineEnd + 1;
+        }
         inlineContent(map, bodyFormat(m_theme.quoteText));
-        m_decorate = [this, depth, step] {
-            for (int d = 0; d < depth; ++d) {
-                Decoration bar;
-                bar.type = Decoration::QuoteBar;
-                bar.rect = QRectF(d * step, 0, std::round(4 * m_zoom), m_out.height);
-                m_out.decorations.append(bar);
+        m_decorate = [this, paragraphDepths, maxDepth, step] {
+            QList<std::pair<qreal, qreal>> extents;
+            for (QTextBlock block = m_out.doc->begin(); block.isValid(); block = block.next()) {
+                const QRectF rect = m_out.doc->documentLayout()->blockBoundingRect(block);
+                extents.append({rect.top() + block.blockFormat().topMargin(), rect.bottom()});
+            }
+            const qreal width = std::max<qreal>(1, std::round(m_theme.quoteBarWidth * m_zoom));
+            for (int depth = 1; depth <= maxDepth; ++depth) {
+                // One bar for each run of paragraphs at this depth or deeper.
+                int i = 0;
+                while (i < paragraphDepths.size() && i < extents.size()) {
+                    if (paragraphDepths[i] < depth) {
+                        ++i;
+                        continue;
+                    }
+                    const qreal top = depth == 1 ? 0 : extents[i].first;
+                    while (i + 1 < paragraphDepths.size() && i + 1 < extents.size() && paragraphDepths[i + 1] >= depth)
+                        ++i;
+                    const qreal bottom = depth == 1 ? m_out.height : extents[i].second;
+                    Decoration bar;
+                    bar.type = Decoration::QuoteBar;
+                    bar.rect = QRectF((depth - 1) * step, top, width, bottom - top);
+                    m_out.decorations.append(bar);
+                    ++i;
+                }
             }
         };
     }
@@ -1211,6 +1277,7 @@ HeightEstimator::HeightEstimator(const EditorTheme &theme, qreal width, qreal zo
     const QFont mono = theme.monoFont(zoom);
     m_monoLine = std::round(mono.pixelSize() * 1.5);
     m_monoChar = QFontMetricsF(mono).horizontalAdvance(QLatin1Char('x'));
+    m_quoteIndent = theme.quoteIndent;
     for (int level = 1; level <= 6; ++level) {
         const QFont font = theme.headingFont(level, zoom);
         m_headingLine[level] = std::round(font.pixelSize() * HeadingLineHeights[level]);
@@ -1281,10 +1348,31 @@ qreal HeightEstimator::estimate(const Block &block, int listDepth, int tocEntrie
         return std::ceil(textHeight(QStringView(text).mid(info.valid ? info.contentStart : 0), m_width - indent));
     }
     case BlockKind::Quote: {
-        int depth = 1;
-        while (depth < text.size() && depth < 8 && text.at(depth) == QLatin1Char('>'))
-            ++depth;
-        return std::ceil(textHeight(text, m_width - std::round(19 * m_zoom) * depth - std::round(15 * m_zoom)));
+        // Lines of only ">" are gaps between paragraphs; the rest wrap at their depth's indent.
+        const qreal step = std::round(m_quoteIndent * m_zoom);
+        const qreal gap = std::round(0.875 * m_fontSize);
+        qreal height = 0;
+        int previousDepth = 0;
+        for (const QStringView line : QStringView(text).tokenize(u'\n')) {
+            int depth = 0;
+            qsizetype at = 0;
+            while (at < line.size() && (line.at(at) == u'>' || line.at(at) == u' ')) {
+                depth += line.at(at) == u'>' ? 1 : 0;
+                ++at;
+            }
+            if (depth == 0)
+                depth = std::max(1, previousDepth); // a lazy line continues the one before
+            if (at == line.size()) {
+                height += gap;
+                previousDepth = 0;
+                continue;
+            }
+            if (previousDepth > 0 && depth != previousDepth)
+                height += gap;
+            height += textHeight(line.mid(at), m_width - step * depth - std::round(15 * m_zoom));
+            previousDepth = depth;
+        }
+        return std::ceil(std::max(height, m_bodyLine));
     }
     case BlockKind::CodeFence:
     case BlockKind::IndentedCode:

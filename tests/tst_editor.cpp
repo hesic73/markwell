@@ -292,6 +292,39 @@ private slots:
         QCOMPARE(e->wordCount(), 5);
     }
 
+    void nestedQuoteLayout()
+    {
+        const EditorTheme theme = EditorTheme::github();
+        RenderContext context;
+        context.theme = &theme;
+        context.width = 600;
+        Block block;
+        block.kind = BlockKind::Quote;
+        block.text = QStringLiteral("> one\n> two\n>\n> > three");
+        const auto r = renderBlock(block, context);
+        QList<QRectF> bars;
+        for (const Decoration &decoration : r->decorations) {
+            if (decoration.type == Decoration::QuoteBar)
+                bars.append(decoration.rect);
+        }
+        // Each level has its own bar, the nested one indented and beside its own lines only.
+        QCOMPARE(bars.size(), 2);
+        QCOMPARE(bars[0].left(), 0.0);
+        QCOMPARE(bars[1].left(), theme.quoteIndent);
+        QCOMPARE(bars[0].height(), r->height);
+        QVERIFY(bars[1].top() > r->caretRect(block.text.indexOf(QLatin1String("two"))).bottom());
+        // The nested text stands past its bar, and the outer text past the outer bar.
+        QCOMPARE(r->caretRect(block.text.indexOf(QLatin1String("three"))).left(), 2 * theme.quoteIndent);
+        QCOMPARE(r->caretRect(0 + 2).left(), theme.quoteIndent);
+        // The empty ">" line is a gap between paragraphs, shorter than a line.
+        const qreal line = std::round(theme.fontSize * theme.lineHeight);
+        QVERIFY(r->height < 3 * line + line * 0.8);
+        QVERIFY(r->height > 3 * line);
+        // The estimate for blocks not laid out comes close.
+        const HeightEstimator estimator(theme, 600, 1.0);
+        QVERIFY(std::abs(estimator.estimate(block, 0, 0) - r->height) <= 4);
+    }
+
     void countsMatchTypora()
     {
         // The survey document, whose counts were read off Typora 1.9.3.
