@@ -7,7 +7,7 @@ caret is in it, a link shows its address, and a formula shows its LaTeX with a
 live preview. Move away and it is formatted again.
 
 There is no web view: text is laid out with Qt's text engine, and math is
-typeset with MicroTeX.
+typeset with ot-math.
 
 ## Build and run
 
@@ -48,7 +48,7 @@ desktop entry and the math fonts.
 - **Code blocks** are coloured for C, C++, Python, JavaScript/TypeScript, Rust,
   Go, Java, shell, JSON, YAML, HTML/XML, CSS, SQL, diff and more. Enter keeps
   the line's indentation; Tab indents.
-- **Math.** `$...$` inline and `$$...$$` blocks, typeset with MicroTeX. A dollar
+- **Math.** `$...$` inline and `$$...$$` blocks, typeset with ot-math. A dollar
   amount such as "$5 and $10" stays text.
 - **Pictures** from files (relative to the document), from the web (fetched in
   the background) and `data:` URLs. Pasting a picture saves it to `assets/`
@@ -123,10 +123,10 @@ code and math blocks, undo, selection, find and replace).
 
 ```
 src/editor   document model, inline parser, block renderer, the editor widget, themes
-src/render   math (MicroTeX), code colouring, inline objects, picture loading
+src/render   math (ot-math), code colouring, inline objects, picture loading
 src/app      main window, sidebar, find bar, source mode, export
 tests        unit and behaviour tests
-third_party  MicroTeX (MIT, with local fixes; see its README) and tinyxml2 (zlib)
+third_party  ot-math (MIT, with Latin Modern fonts under the GUST Font License)
 ```
 
 The editor keeps the document as a list of blocks, each holding the Markdown
