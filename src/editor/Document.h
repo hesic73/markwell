@@ -96,6 +96,18 @@ struct MathInfo {
 };
 MathInfo mathInfo(const QString &text);
 
+/// "[^label]: text" lines, which define footnotes. A paragraph whose first
+/// line is one holds definitions only; lines that start none continue the
+/// definition before them. Empty for other paragraphs.
+struct FootnoteDefinition {
+    QString label;
+    int lineStart = 0;
+    int labelEnd = 0;        // past "]:"
+    int contentStart = 0;    // past the spaces after "]:"
+    int end = 0;             // end of its last line, before the newline
+};
+QList<FootnoteDefinition> footnoteDefinitions(const QString &text);
+
 enum class Align { None, Left, Center, Right };
 struct TableInfo {
     struct Row {

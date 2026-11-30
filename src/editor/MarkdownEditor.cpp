@@ -3001,44 +3001,139 @@ int MarkdownEditor::replaceAll(const QString &replacement)
 
 namespace {
 
-QString readableText(const Block &block, const LinkReferences *references)
+/// The text Typora counts words in, block by block: what each block shows,
+/// with inline syntax kept (Typora keeps it in hidden elements, and counts
+/// it) and block syntax (markers, fences, pipes) left out.
+QString countedText(const Block &block)
 {
     switch (block.kind) {
     case BlockKind::Paragraph:
+        if (isTableOfContents(block))
+            return QStringLiteral("toc");
+        if (block.text.startsWith(QLatin1String("[^"))) {
+            // Footnote definitions are shown with a back-link ("↩"), which Typora counts as a word.
+            const QList<FootnoteDefinition> definitions = footnoteDefinitions(block.text);
+            if (!definitions.isEmpty())
+                return block.text + QString(QStringLiteral(" ↩")).repeated(definitions.size());
+        }
+        return contentMap(block).text;
     case BlockKind::Heading:
     case BlockKind::ListItem:
-    case BlockKind::Quote: {
-        const ContentMap map = contentMap(block);
-        return plainText(map.text, cachedInline(map.text, references));
-    }
+    case BlockKind::Quote:
+        return contentMap(block).text;
     case BlockKind::Table: {
         QString out;
         const TableInfo info = tableInfo(block.text);
         for (const TableInfo::Row &row : info.rows) {
             for (const Segment &cell : row.cells) {
-                const QString text = block.text.mid(cell.start, cell.end - cell.start);
-                out += plainText(text, cachedInline(text, references)) + QLatin1Char(' ');
+                out += QStringView(block.text).mid(cell.start, cell.end - cell.start);
+                out += QLatin1Char(' ');
             }
+            out += QLatin1Char('\n');
         }
         return out;
     }
     case BlockKind::CodeFence: {
+        // As in Typora, the language counts, written as a fence.
         const FenceInfo info = fenceInfo(block.text);
-        return block.text.mid(info.code.start, info.code.end - info.code.start);
+        const QString code = block.text.mid(info.code.start, info.code.end - info.code.start);
+        if (info.language.isEmpty())
+            return code;
+        return QStringLiteral("```") + info.language + QLatin1Char('\n') + code + QStringLiteral("```");
+    }
+    case BlockKind::MathBlock: {
+        const MathInfo info = mathInfo(block.text);
+        return QStringLiteral("$$\n") + block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed()
+            + QStringLiteral("\n$$");
+    }
+    case BlockKind::FrontMatter: {
+        const int first = int(block.text.indexOf(QLatin1Char('\n')));
+        const int last = int(block.text.lastIndexOf(QLatin1Char('\n')));
+        return first < last ? block.text.mid(first + 1, last - first - 1) : QString();
     }
     case BlockKind::IndentedCode:
     case BlockKind::Html:
         return block.text;
-    default:
-        return {};
+    case BlockKind::Rule:
+        break;
     }
+    return {};
 }
 
+/// Han, kana, hangul and the other scripts written without spaces: each
+/// character is a word. (The ranges are Typora's.)
 bool isCjk(QChar c)
 {
-    const ushort u = c.unicode();
-    return (u >= 0x4e00 && u <= 0x9fff) || (u >= 0x3400 && u <= 0x4dbf) || (u >= 0x3040 && u <= 0x30ff)
-        || (u >= 0xac00 && u <= 0xd7af) || (u >= 0xf900 && u <= 0xfaff);
+    const char16_t u = c.unicode();
+    return (u >= 0x3040 && u <= 0xabff) || (u >= 0xd7a4 && u <= 0xfaff && !c.isSurrogate());
+}
+
+/// ASCII punctuation and CJK punctuation: a word made of these alone ("-",
+/// "->", "---") is syntax or decoration, not a word.
+bool isPunctuation(QChar c)
+{
+    const char16_t u = c.unicode();
+    return (u >= 0x21 && u <= 0x2f) || (u >= 0x3a && u <= 0x40) || (u >= 0x5b && u <= 0x60) || (u >= 0x7b && u <= 0x7e)
+        || (u >= 0x3000 && u <= 0x303f);
+}
+
+/// What splits words: spaces and the punctuation above, except "-", "." and
+/// "/", which join ("e-mail", "3.14" and "a/b" are one word each).
+bool splitsWords(QChar c)
+{
+    const char16_t u = c.unicode();
+    return c.isSpace() || (isPunctuation(c) && u != u'-' && u != u'.' && u != u'/');
+}
+
+bool isAsciiWordChar(QChar c)
+{
+    const char16_t u = c.unicode();
+    return (u >= u'a' && u <= u'z') || (u >= u'A' && u <= u'Z') || (u >= u'0' && u <= u'9') || u == u'_';
+}
+
+/// Words as Typora counts them: its word-count function, redone without
+/// regular expressions so that long documents count fast.
+int countWords(QStringView text)
+{
+    int words = 0;
+    const qsizetype size = text.size();
+    qsizetype i = 0;
+    while (i < size) {
+        if (text[i].isSpace()) {
+            ++i;
+            continue;
+        }
+        if (isCjk(text[i])) {
+            ++words;
+            ++i;
+            continue;
+        }
+        // A run between spaces (CJK characters end it too, as they become spaces in Typora).
+        const qsizetype start = i;
+        while (i < size && !text[i].isSpace() && !isCjk(text[i]))
+            ++i;
+        const QStringView token = text.mid(start, i - start);
+        // Standing alone between spaces, "-" and "**" are syntax.
+        const bool alone = (start == 0 || text[start - 1].isSpace()) && (i == size || text[i].isSpace());
+        if (alone && std::all_of(token.begin(), token.end(), isPunctuation))
+            continue;
+        bool inWord = false;
+        for (qsizetype j = 0; j < token.size(); ++j) {
+            const QChar c = token[j];
+            // "don't": an apostrophe before a letter keeps the word together.
+            const bool apostrophe = (c == u'\'' || c == QChar(0x2019)) && j + 1 < token.size() && isAsciiWordChar(token[j + 1]);
+            if (apostrophe || !splitsWords(c)) {
+                if (!inWord)
+                    ++words;
+                inWord = true;
+                while (apostrophe && j + 1 < token.size() && isAsciiWordChar(token[j + 1]))
+                    ++j;
+            } else {
+                inWord = false;
+            }
+        }
+    }
+    return words;
 }
 
 } // namespace
@@ -3051,22 +3146,8 @@ int MarkdownEditor::wordCount() const
 int MarkdownEditor::wordCountOf(const QList<Block> &blocks)
 {
     int words = 0;
-    for (const Block &block : blocks) {
-        const QString text = readableText(block, nullptr);
-        bool inWord = false;
-        for (const QChar c : text) {
-            if (isCjk(c)) {
-                ++words;
-                inWord = false;
-            } else if (c.isLetterOrNumber() || c == QLatin1Char('\'') || c == QLatin1Char('_')) {
-                if (!inWord)
-                    ++words;
-                inWord = true;
-            } else {
-                inWord = false;
-            }
-        }
-    }
+    for (const Block &block : blocks)
+        words += countWords(countedText(block));
     return words;
 }
 
@@ -3077,19 +3158,19 @@ int MarkdownEditor::characterCount() const
 
 int MarkdownEditor::characterCountOf(const QList<Block> &blocks)
 {
-    int count = 0;
-    for (const Block &block : blocks) {
-        for (const QChar c : readableText(block, nullptr)) {
-            if (!c.isSpace() && !c.isLowSurrogate())
-                ++count;
-        }
-    }
-    return count;
+    // Typora counts the characters of the Markdown file, syntax and line breaks included.
+    return int(serializeBlocks(blocks).size());
 }
 
 int MarkdownEditor::lineCount() const
 {
-    return int(markdown().count(QLatin1Char('\n')));
+    return lineCountOf(m_blocks);
+}
+
+int MarkdownEditor::lineCountOf(const QList<Block> &blocks)
+{
+    // The lines of the file, the empty one after the last line break included, as in Typora.
+    return int(serializeBlocks(blocks).count(QLatin1Char('\n'))) + 1;
 }
 
 // ---- Printing -------------------------------------------------------------------------------------

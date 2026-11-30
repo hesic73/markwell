@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QFile>
 #include <QTest>
 
 using namespace ot;
@@ -289,6 +290,26 @@ private slots:
     {
         auto e = make(QStringLiteral("# Hello **world**\n\n中文字\n"));
         QCOMPARE(e->wordCount(), 5);
+    }
+
+    void countsMatchTypora()
+    {
+        // The survey document, whose counts were read off Typora 1.9.3.
+        QFile file(QStringLiteral(OT_TEST_DATA "/survey.md"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto e = make(QString::fromUtf8(file.readAll()));
+        QCOMPARE(e->wordCount(), 240);
+        QCOMPARE(e->characterCount(), 1368);
+        QCOMPARE(e->lineCount(), 86);
+    }
+
+    void wordRules()
+    {
+        const auto words = [](const QString &markdown) { return MarkdownEditor::wordCountOf(blocksFromMarkdown(markdown)); };
+        QCOMPARE(words(QStringLiteral("日本語のかな\n")), 6);
+        QCOMPARE(words(QStringLiteral("don't stop e-mail 3.14 a_b\n")), 6);
+        QCOMPARE(words(QStringLiteral("a -> b -- c\n")), 3);
+        QCOMPARE(words(QStringLiteral("```python\nx = 1\n```\n")), 3);
     }
 
     void caretOffsetRoundTrip()

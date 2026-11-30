@@ -584,6 +584,39 @@ MathInfo mathInfo(const QString &text)
     return info;
 }
 
+QList<FootnoteDefinition> footnoteDefinitions(const QString &text)
+{
+    QList<FootnoteDefinition> out;
+    if (!text.startsWith(QLatin1String("[^")))
+        return out;
+    int lineStart = 0;
+    while (lineStart <= text.size()) {
+        int lineEnd = int(text.indexOf(QLatin1Char('\n'), lineStart));
+        if (lineEnd < 0)
+            lineEnd = int(text.size());
+        const QStringView line = QStringView(text).mid(lineStart, lineEnd - lineStart);
+        const qsizetype close = line.startsWith(QLatin1String("[^")) ? line.indexOf(QLatin1String("]:")) : -1;
+        if (close > 2 && !line.mid(2, close - 2).contains(QLatin1Char(']'))) {
+            FootnoteDefinition definition;
+            definition.label = line.mid(2, close - 2).toString();
+            definition.lineStart = lineStart;
+            definition.labelEnd = lineStart + int(close) + 2;
+            definition.contentStart = definition.labelEnd;
+            while (definition.contentStart < lineEnd && text.at(definition.contentStart) == QLatin1Char(' '))
+                ++definition.contentStart;
+            definition.end = lineEnd;
+            out.append(definition);
+        } else if (out.isEmpty()) {
+            return out;
+        } else {
+            // A line that does not start a definition continues the one before.
+            out.last().end = lineEnd;
+        }
+        lineStart = lineEnd + 1;
+    }
+    return out;
+}
+
 QStringList splitTableRow(const QString &line, QList<Segment> *cells)
 {
     QStringList out;

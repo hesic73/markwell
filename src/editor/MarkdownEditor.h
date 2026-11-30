@@ -72,8 +72,11 @@ public:
     };
     QList<Heading> headings() const { return headingsOf(m_blocks); }
     static QList<Heading> headingsOf(const QList<Block> &blocks);
+    /// Counts as Typora shows them: words of the text (each CJK character one
+    /// word), characters and lines of the Markdown source.
     static int wordCountOf(const QList<Block> &blocks);
     static int characterCountOf(const QList<Block> &blocks);
+    static int lineCountOf(const QList<Block> &blocks);
     void goToBlock(int block);
     int caretBlock() const { return m_caret.block; }
 
