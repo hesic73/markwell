@@ -5,6 +5,7 @@
 #include "Icons.h"
 #include "ImageStore.h"
 #include "MarkdownEditor.h"
+#include "MenuStyle.h"
 #include "Settings.h"
 #include "SourceEditor.h"
 
@@ -80,6 +81,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setAttribute(Qt::WA_DeleteOnClose);
+    MenuStyle::install();
     Settings &settings = Settings::instance();
     m_theme = effectiveTheme();
     m_zoom = settings.real(pref::Zoom);
@@ -499,6 +501,7 @@ void MainWindow::fillContextMenu(QMenu *menu, const QPoint &point)
     // The same menu as Typora's: what is under the pointer first, then editing,
     // the formatting buttons, and what fits the block the caret is in.
     MarkdownEditor *e = m_editor;
+    MenuStyle::markContextMenu(menu);
     const auto shared = [this](const char *name) { return m_actions.value(QString::fromLatin1(name)); };
     const QString link = e->linkAt(point);
 
@@ -895,7 +898,7 @@ void MainWindow::applyChrome()
     const QString sheet = QStringLiteral(
         "QMainWindow { background: %1; }"
         "QMenuBar { background: %2; color: %3; border: none; }"
-        "QMenuBar::item { padding: 4px 9px; background: transparent; }"
+        "QMenuBar::item { padding: 4px 6px; background: transparent; }"
         "QMenuBar::item:selected { background: %4; border-radius: 3px; }"
         "#sidebar, #sidebarTabs, #sidebar QTreeView, #sidebar QTreeWidget, #sidebar QStackedWidget > QWidget { background: %2; color: %3; }"
         "#sidebar QTreeView, #sidebar QTreeWidget { border: none; outline: 0; padding-left: 4px; }"
@@ -923,33 +926,19 @@ void MainWindow::applyChrome()
                                    t.sidebarActive.name(), t.sidebarHover.name(), faint.name(), t.border.name(),
                                    colorName(t.dark ? QColor(255, 255, 255, 50) : QColor(0, 0, 0, 40)),
                                    colorName(t.dark ? QColor(255, 255, 255, 90) : QColor(0, 0, 0, 80)));
-    // Menus as in Typora: flat, a grey band under the pointer, and a tick only on what is chosen.
-    const QString tick = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-                             .filePath(QStringLiteral("menu-tick-%1.svg").arg(t.text.name().mid(1)));
-    if (!QFileInfo::exists(tick)) {
-        QDir().mkpath(QFileInfo(tick).absolutePath());
-        QFile file(tick);
-        if (file.open(QIODevice::WriteOnly))
-            file.write(QStringLiteral("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3.5 8.5l3 3 6-7' "
-                                      "fill='none' stroke='%1' stroke-width='1.8' stroke-linecap='round' "
-                                      "stroke-linejoin='round'/></svg>")
-                           .arg(t.text.name())
-                           .toUtf8());
+    // Menus are drawn by MenuStyle, in the theme's colours.
+    MenuStyle::Colors menu;
+    if (t.dark) {
+        menu.panel = t.sidebarBackground;
+        menu.text = t.text;
+        menu.disabled = t.muted.darker(130);
+        menu.shortcut = t.muted;
+        menu.hover = QColor(255, 255, 255, 22);
+        menu.separator = QColor(255, 255, 255, 28);
+        menu.shadow = QColor(0, 0, 0, 160);
     }
-    const QString menus = QStringLiteral(
-        "QMenu { background: %1; color: %2; border: 1px solid %3; padding: 4px 0; }"
-        "QMenu::item { padding: 4px 28px 4px 28px; background: transparent; }"
-        "QMenu::item:selected { background: %4; color: %2; }"
-        "QMenu::item:disabled { color: %5; }"
-        "QMenu::separator { height: 1px; background: %3; margin: 4px 0; }"
-        "QMenu::indicator { width: 14px; height: 14px; left: 8px; }"
-        "QMenu::indicator:non-exclusive:unchecked, QMenu::indicator:exclusive:unchecked { image: none; }"
-        "QMenu::indicator:non-exclusive:checked, QMenu::indicator:exclusive:checked { image: url(%6); }"
-        "QMenu::right-arrow { right: 8px; }")
-                              .arg(t.dark ? t.sidebarBackground.name() : QStringLiteral("#ffffff"), t.text.name(),
-                                   t.border.name(), t.sidebarActive.name(),
-                                   t.dark ? QStringLiteral("#6b6f73") : QStringLiteral("#b5b5b5"), tick);
-    setStyleSheet(sheet + menus);
+    MenuStyle::setColors(menu);
+    setStyleSheet(sheet);
     m_find->setTheme(t);
 }
 
