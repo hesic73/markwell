@@ -41,6 +41,57 @@ QString drawing(const QString &name)
          QStringLiteral("<rect x='4' y='4' width='16' height='16' rx='3' fill='none' stroke='%1' stroke-width='2'/>"
                         "<path d='M8 12.3l2.8 2.7L16 9.3' fill='none' stroke='%1' stroke-width='2' "
                         "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("cut"),
+         QStringLiteral("<circle cx='7' cy='17' r='2.6' fill='none' stroke='%1' stroke-width='1.6'/>"
+                        "<circle cx='17' cy='17' r='2.6' fill='none' stroke='%1' stroke-width='1.6'/>"
+                        "<path d='M8.8 15L16 4.5M15.2 15L8 4.5' stroke='%1' stroke-width='1.6' stroke-linecap='round'/>")},
+        {QStringLiteral("copy"),
+         QStringLiteral("<rect x='8' y='8' width='11' height='11' rx='2' fill='none' stroke='%1' stroke-width='1.6'/>"
+                        "<path d='M16 5.5V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5' fill='none' stroke='%1' "
+                        "stroke-width='1.6'/>")},
+        {QStringLiteral("paste"),
+         QStringLiteral("<rect x='5' y='5' width='14' height='16' rx='2' fill='none' stroke='%1' stroke-width='1.6'/>"
+                        "<rect x='9' y='3' width='6' height='4' rx='1' fill='none' stroke='%1' stroke-width='1.6'/>"
+                        "<path d='M9 12h6M9 16h6' stroke='%1' stroke-width='1.6' stroke-linecap='round'/>")},
+        {QStringLiteral("delete"),
+         QStringLiteral("<path d='M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13.5h9l1-13.5' fill='none' stroke='%1' "
+                        "stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("outdent"),
+         QStringLiteral("<path d='M11 6h9M11 10h9M11 14h9M4 18h16' stroke='%1' stroke-width='1.8' stroke-linecap='round'/>"
+                        "<path d='M8 7.5L4.5 10 8 12.5' fill='none' stroke='%1' stroke-width='1.6' "
+                        "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("indent"),
+         QStringLiteral("<path d='M11 6h9M11 10h9M11 14h9M4 18h16' stroke='%1' stroke-width='1.8' stroke-linecap='round'/>"
+                        "<path d='M4.5 7.5L8 10l-3.5 2.5' fill='none' stroke='%1' stroke-width='1.6' "
+                        "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("bell"),
+         QStringLiteral("<path d='M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0' fill='none' "
+                        "stroke='%1' stroke-width='1.5' stroke-linejoin='round'/>")},
+        {QStringLiteral("close"),
+         QStringLiteral("<path d='M6 6l12 12M18 6L6 18' stroke='%1' stroke-width='1.8' stroke-linecap='round'/>")},
+        {QStringLiteral("up"),
+         QStringLiteral("<path d='M6.5 14.5L12 9l5.5 5.5' fill='none' stroke='%1' stroke-width='1.8' "
+                        "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("down"),
+         QStringLiteral("<path d='M6.5 9.5L12 15l5.5-5.5' fill='none' stroke='%1' stroke-width='1.8' "
+                        "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("left"),
+         QStringLiteral("<path d='M14.5 6.5L9 12l5.5 5.5' fill='none' stroke='%1' stroke-width='1.8' "
+                        "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("right"),
+         QStringLiteral("<path d='M9.5 6.5L15 12l-5.5 5.5' fill='none' stroke='%1' stroke-width='1.8' "
+                        "stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("folder"),
+         QStringLiteral("<path d='M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 "
+                        "19H5a1.5 1.5 0 0 1-1.5-1.5z' fill='none' stroke='%1' stroke-width='1.5' stroke-linejoin='round'/>")},
+        {QStringLiteral("plus"),
+         QStringLiteral("<path d='M12 5v14M5 12h14' stroke='%1' stroke-width='1.8' stroke-linecap='round'/>")},
+        {QStringLiteral("source"),
+         QStringLiteral("<path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5.5l-3 13' fill='none' stroke='%1' "
+                        "stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/>")},
+        {QStringLiteral("updown"),
+         QStringLiteral("<path d='M8.5 9.5L12 6l3.5 3.5M8.5 14.5L12 18l3.5-3.5' fill='none' stroke='%1' "
+                        "stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/>")},
     };
     return shapes.value(name);
 }
@@ -61,12 +112,12 @@ QPixmap render(const QString &name, const QColor &color, int size, qreal ratio)
 
 } // namespace
 
-QIcon menuIcon(const QString &name, const QColor &color)
+QIcon menuIcon(const QString &name, const QColor &color, int size)
 {
     QIcon icon;
     // Sharp at the usual screen scales.
     for (const qreal ratio : {1.0, 1.25, 1.5, 2.0, 3.0})
-        icon.addPixmap(render(name, color, 16, ratio));
+        icon.addPixmap(render(name, color, size, ratio));
     return icon;
 }
 

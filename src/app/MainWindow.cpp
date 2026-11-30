@@ -4,8 +4,10 @@
 #include "FindBar.h"
 #include "Icons.h"
 #include "ImageStore.h"
+#include "InWindowDialog.h"
 #include "MarkdownEditor.h"
 #include "MenuStyle.h"
+#include "NotificationBar.h"
 #include "Settings.h"
 #include "SourceEditor.h"
 
@@ -25,10 +27,11 @@
 #include <QFileSystemWatcher>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QLabel>
 #include <QMenuBar>
-#include <QMessageBox>
+#include <QPushButton>
+#include <QIntValidator>
+#include <QLineEdit>
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QSaveFile>
@@ -103,6 +106,8 @@ MainWindow::MainWindow(QWidget *parent)
     auto *contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(0);
+    m_notice = new NotificationBar;
+    contentLayout->addWidget(m_notice);
     contentLayout->addWidget(m_find);
     contentLayout->addWidget(m_stack, 1);
     buildFooter();
@@ -187,6 +192,11 @@ MainWindow::MainWindow(QWidget *parent)
     updateTheme();
     applySetting(QString::fromLatin1(pref::StatusBar));
     applySetting(QString::fromLatin1(pref::CollapsibleOutline));
+    // Focus and typewriter mode stay as they were last left, without the tips.
+    m_editor->setFocusMode(settings.flag(pref::FocusMode));
+    m_focusAction->setChecked(settings.flag(pref::FocusMode));
+    m_editor->setTypewriterMode(settings.flag(pref::TypewriterMode));
+    m_typewriterAction->setChecked(settings.flag(pref::TypewriterMode));
     setSidebarVisible(settings.flag(pref::Sidebar));
     setOutlineShown(settings.flag(pref::SidebarOutline));
     const QString folder = settings.text(pref::Folder);
@@ -329,17 +339,8 @@ void MainWindow::buildMenus()
 
     QMenu *table = paragraph->addMenu(tr("&Table"));
     m_tableMenu = table;
-    keep(QStringLiteral("table"), action(table, tr("&Insert Table..."), QKeySequence(tr("Ctrl+T")), rich([this, e] {
-             bool ok = false;
-             const QString size = QInputDialog::getText(this, tr("Insert Table"), tr("Columns × rows:"),
-                                                        QLineEdit::Normal, QStringLiteral("3 x 2"), &ok);
-             if (!ok)
-                 return;
-             const QStringList parts = size.split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts);
-             const int columns = parts.value(0).toInt() > 0 ? parts.value(0).toInt() : 3;
-             const int rows = parts.value(1).toInt() > 0 ? parts.value(1).toInt() : 2;
-             e->insertTable(std::min(rows, 200), std::min(columns, 30));
-         })));
+    keep(QStringLiteral("table"), action(table, tr("&Insert Table..."), QKeySequence(tr("Ctrl+T")),
+                                         rich([this] { insertTableDialog(); })));
     table->addSeparator();
     keep(QStringLiteral("rowAbove"), action(table, tr("Add Row Above"), {}, inTable([e] { e->tableInsertRow(false); })));
     // Ctrl+Enter is the editor's own key: shown here, handled there.
@@ -449,11 +450,11 @@ void MainWindow::buildMenus()
     m_filesAction->setCheckable(true);
     view->addSeparator();
     m_focusAction = action(view, tr("&Focus Mode"), QKeySequence(Qt::Key_F8), [this] {
-        m_editor->setFocusMode(m_focusAction->isChecked());
+        setFocusMode(m_focusAction->isChecked());
     });
     m_focusAction->setCheckable(true);
     m_typewriterAction = action(view, tr("&Typewriter Mode"), QKeySequence(Qt::Key_F9), [this] {
-        m_editor->setTypewriterMode(m_typewriterAction->isChecked());
+        setTypewriterMode(m_typewriterAction->isChecked());
     });
     m_typewriterAction->setCheckable(true);
     m_statusAction = action(view, tr("Show Status &Bar"), {}, [this] {
@@ -940,6 +941,7 @@ void MainWindow::applyChrome()
     MenuStyle::setColors(menu);
     setStyleSheet(sheet);
     m_find->setTheme(t);
+    m_notice->setTheme(t);
 }
 
 // ---- Files ---------------------------------------------------------------------------------------
@@ -970,7 +972,7 @@ bool MainWindow::openFile(const QString &path)
     bool ok = false;
     const QString text = readText(path, &ok);
     if (!ok) {
-        QMessageBox::warning(this, tr("Open"), tr("Could not read %1.").arg(QDir::toNativeSeparators(path)));
+        alert(tr("Open"), tr("Could not read %1.").arg(QDir::toNativeSeparators(path)));
         return false;
     }
     if (!m_path.isEmpty())
@@ -1060,7 +1062,7 @@ bool MainWindow::writeFile(const QString &path)
             m_watcher->addPath(m_path);
     });
     if (!ok) {
-        QMessageBox::warning(this, tr("Save"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
+        alert(tr("Save"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
         return false;
     }
     m_editor->markSaved();
@@ -1109,13 +1111,19 @@ bool MainWindow::maybeSave()
     const bool modified = m_editor->isModified() || m_source->document()->isModified();
     if (!modified)
         return true;
-    const QString name = m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).fileName();
-    const QMessageBox::StandardButton answer = QMessageBox::question(
-        this, tr("Save Changes"), tr("Save changes to “%1” before closing?").arg(name),
-        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    if (answer == QMessageBox::Cancel)
+    // Typora's prompt, inside the window: Save and Discard on the left, Cancel on the right.
+    enum { Cancel, Save, Discard };
+    InWindowDialog dialog(this, tr("Save"));
+    auto *text = new QLabel(tr("Do you want to save the changes made to this document?\n"
+                               "Your changes will be lost if you don't save them."));
+    dialog.body()->addWidget(text);
+    dialog.addButton(tr("Save"), Save, InWindowDialog::Role::Primary);
+    dialog.addButton(tr("Discard Changes"), Discard);
+    dialog.addButton(tr("Cancel"), Cancel, InWindowDialog::Role::Cancel);
+    const int answer = dialog.exec(Cancel);
+    if (answer == Cancel)
         return false;
-    if (answer == QMessageBox::Save)
+    if (answer == Save)
         return save();
     return true;
 }
@@ -1134,10 +1142,12 @@ void MainWindow::reloadFromDisk()
     if (normalized == current || serializeBlocks(blocksFromMarkdown(normalized)) == current)
         return;
     if (m_editor->isModified() || m_source->document()->isModified()) {
-        const auto answer = QMessageBox::question(this, tr("File Changed"),
-                                                  tr("“%1” was changed on disk. Load the new version and lose your edits?")
-                                                      .arg(QFileInfo(m_path).fileName()));
-        if (answer != QMessageBox::Yes)
+        InWindowDialog dialog(this, tr("File Changed"));
+        dialog.body()->addWidget(new QLabel(tr("“%1” was changed on disk. Load the new version and lose your edits?")
+                                                .arg(QFileInfo(m_path).fileName())));
+        dialog.addButton(tr("Load"), 1, InWindowDialog::Role::Primary);
+        dialog.addButton(tr("Keep My Edits"), 0, InWindowDialog::Role::Cancel);
+        if (dialog.exec(0) != 1)
             return;
     }
     const int caret = m_editor->caretOffset();
@@ -1228,7 +1238,7 @@ void MainWindow::exportHtml()
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(exportToHtml(m_editor->blocks(), m_theme, title, m_editor->baseDir()).toUtf8()) < 0) {
-        QMessageBox::warning(this, tr("Export"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
+        alert(tr("Export"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
         return;
     }
     file.close();
@@ -1249,7 +1259,7 @@ void MainWindow::exportPdf()
     printer.setDocName(QFileInfo(path).completeBaseName());
     printer.setPageMargins(QMarginsF(18, 18, 18, 18), QPageLayout::Millimeter);
     if (!printDocument(m_editor, &printer, EditorTheme::byName(m_theme.dark ? QStringLiteral("Github") : m_theme.name))) {
-        QMessageBox::warning(this, tr("Export"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
+        alert(tr("Export"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
         return;
     }
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
@@ -1364,12 +1374,104 @@ void MainWindow::openLink(const QString &href)
 
 void MainWindow::showAbout()
 {
-    QMessageBox::about(this, tr("About Open Typora"),
-                       tr("<h3>Open Typora %1</h3>"
-                          "<p>A Markdown editor that shows the document as it will read, and the Markdown "
-                          "of whatever the caret is in.</p>"
-                          "<p>Built with Qt %2. Math by MicroTeX.</p>")
-                           .arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion())));
+    // A card in the window, as Typora's: the icon, the name, the version and Close.
+    InWindowDialog dialog(this, QString());
+    auto *top = new QHBoxLayout;
+    top->setSpacing(24);
+    top->setContentsMargins(70, 20, 70, 0);
+    auto *icon = new QLabel;
+    icon->setPixmap(QApplication::windowIcon().pixmap(QSize(104, 104)));
+    top->addWidget(icon);
+    auto *names = new QVBoxLayout;
+    names->setSpacing(6);
+    names->addStretch(1);
+    auto *name = new QLabel(QStringLiteral("<span style='font-size:26px'>Open Typora</span>"
+                                           "<span style='font-size:13px; color:#888'>&nbsp;&nbsp;for Linux</span>"));
+    names->addWidget(name);
+    auto *made = new QLabel(tr("MADE WITH QT %1 · MATH BY MICROTEX").arg(QString::fromLatin1(qVersion())));
+    made->setStyleSheet(QStringLiteral("color: #999; font-size: 11px; letter-spacing: 2px;"));
+    names->addWidget(made);
+    names->addStretch(1);
+    top->addLayout(names);
+    top->addStretch(1);
+    dialog.body()->addLayout(top);
+    auto *version = new QLabel(tr("version %1").arg(QApplication::applicationVersion()));
+    version->setAlignment(Qt::AlignCenter);
+    version->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 13px;"));
+    dialog.body()->addWidget(version);
+    auto *blurb = new QLabel(tr("A Markdown editor that shows the document as it will read, "
+                                "and the Markdown of whatever the caret is in."));
+    blurb->setAlignment(Qt::AlignCenter);
+    blurb->setWordWrap(true);
+    blurb->setStyleSheet(QStringLiteral("color: #888; font-size: 12px;"));
+    dialog.body()->addWidget(blurb);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("Close"), 0)->setFlat(true);
+    dialog.setMinimumWidth(540);
+    dialog.exec();
+}
+
+void MainWindow::alert(const QString &title, const QString &text)
+{
+    InWindowDialog dialog(this, title);
+    auto *label = new QLabel(text);
+    label->setWordWrap(true);
+    dialog.body()->addWidget(label);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("OK"), 0, InWindowDialog::Role::Primary);
+    dialog.exec();
+}
+
+void MainWindow::insertTableDialog()
+{
+    // Typora's dialog: columns and rows, the header row counted among the rows.
+    InWindowDialog dialog(this, tr("Insert Table"));
+    auto *fields = new QHBoxLayout;
+    fields->setSpacing(10);
+    // Plain fields, as Typora's, that take whole numbers only.
+    auto *columns = new QLineEdit(QStringLiteral("3"));
+    columns->setValidator(new QIntValidator(1, 30, columns));
+    auto *rows = new QLineEdit(QStringLiteral("4"));
+    rows->setValidator(new QIntValidator(2, 200, rows));
+    for (QLineEdit *field : {columns, rows})
+        field->setMinimumWidth(110);
+    fields->addWidget(new QLabel(tr("Columns")));
+    fields->addWidget(columns, 1);
+    fields->addSpacing(2);
+    fields->addWidget(new QLabel(tr("Rows")));
+    fields->addWidget(rows, 1);
+    dialog.body()->addLayout(fields);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("Cancel"), 0);
+    dialog.addButton(tr("OK"), 1, InWindowDialog::Role::Primary);
+    columns->selectAll();
+    if (dialog.exec(0) != 1)
+        return;
+    m_editor->insertTable(std::clamp(rows->text().toInt(), 2, 200) - 1, std::clamp(columns->text().toInt(), 1, 30));
+}
+
+void MainWindow::setFocusMode(bool on)
+{
+    m_editor->setFocusMode(on);
+    m_focusAction->setChecked(on);
+    Settings::instance().setValue(pref::FocusMode, on);
+    if (on)
+        m_notice->notify(QStringLiteral("focusMode"), tr("<b>Focus Mode</b> has been turned on."),
+                         tr("You could turn it off from `View` menu."));
+    else if (m_notice->currentId() == QLatin1String("focusMode"))
+        m_notice->dismiss();
+}
+
+void MainWindow::setTypewriterMode(bool on)
+{
+    m_editor->setTypewriterMode(on);
+    m_typewriterAction->setChecked(on);
+    Settings::instance().setValue(pref::TypewriterMode, on);
+    if (on)
+        m_notice->notify(QStringLiteral("typewriterMode"), tr("<b>Typewriter Mode</b> has been turned on."),
+                         tr("You could turn it off from `View` menu."));
+    else if (m_notice->currentId() == QLatin1String("typewriterMode"))
+        m_notice->dismiss();
 }
 
 void MainWindow::showMarkdownReference()

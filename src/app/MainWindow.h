@@ -24,6 +24,7 @@ class QFileSystemWatcher;
 namespace ot {
 
 class FindBar;
+class NotificationBar;
 class MarkdownEditor;
 class SourceEditor;
 
@@ -92,6 +93,11 @@ private:
     void setZoom(qreal zoom);
     void openLink(const QString &href);
     void showAbout();
+    /// A message in the window, with OK.
+    void alert(const QString &title, const QString &text);
+    void insertTableDialog();
+    void setFocusMode(bool on);
+    void setTypewriterMode(bool on);
     void showMarkdownReference();
     void fillContextMenu(QMenu *menu, const QPoint &point);
     void updateParagraphChecks();
@@ -105,6 +111,7 @@ private:
     SourceEditor *m_source = nullptr;
     QStackedWidget *m_stack = nullptr;
     FindBar *m_find = nullptr;
+    NotificationBar *m_notice = nullptr;
     QSplitter *m_splitter = nullptr;
     QWidget *m_sidebar = nullptr;
     QToolButton *m_filesTab = nullptr;

@@ -1,3 +1,4 @@
+#include "InWindowDialog.h"
 #include "MainWindow.h"
 #include "MarkdownEditor.h"
 #include "Settings.h"
@@ -5,6 +6,8 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QLineEdit>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QSettings>
@@ -21,6 +24,17 @@ void writeFile(const QString &path, const QString &text)
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.write(text.toUtf8());
+}
+
+void triggerAction(QWidget &window, const QString &text)
+{
+    for (QAction *action : window.findChildren<QAction *>()) {
+        if (action->text().remove(QLatin1Char('&')).section(QLatin1Char('\t'), 0, 0) == text) {
+            action->trigger();
+            return;
+        }
+    }
+    QFAIL(qPrintable(QStringLiteral("no action ") + text));
 }
 
 } // namespace
@@ -103,6 +117,26 @@ private slots:
         QCOMPARE(window->editor()->theme().name, QStringLiteral("Github"));
         QCOMPARE(window->editor()->theme().fontSize, 16.0);
         delete window;
+    }
+
+    void insertTableDialog()
+    {
+        MainWindow window;
+        window.editor()->setMarkdown(QString());
+        QTimer::singleShot(0, &window, [&window] {
+            InWindowDialog *dialog = InWindowDialog::current(&window);
+            QVERIFY(dialog);
+            const QList<QLineEdit *> fields = dialog->findChildren<QLineEdit *>();
+            QCOMPARE(fields.size(), 2);
+            fields[0]->setText(QStringLiteral("2")); // columns
+            fields[1]->setText(QStringLiteral("3")); // rows, the header among them
+            dialog->done(1);
+        });
+        triggerAction(window, QStringLiteral("Insert Table..."));
+        const QString markdown = window.editor()->markdown();
+        QCOMPARE(markdown.count(QLatin1Char('\n')), 4); // header, delimiter and two rows
+        QCOMPARE(markdown.section(QLatin1Char('\n'), 0, 0).count(QLatin1Char('|')), 3);
+        QVERIFY(!InWindowDialog::current(&window));
     }
 
     void outlineFollowsCaret()

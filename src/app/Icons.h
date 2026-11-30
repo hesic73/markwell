@@ -6,8 +6,9 @@
 
 namespace ot {
 
-/// Line icons for the context menu's buttons: bold, italic, code, link, quote,
-/// ordered, bullets, task.
-QIcon menuIcon(const QString &name, const QColor &color);
+/// Line icons for the context menu's buttons (bold, italic, code, link, quote,
+/// ordered, bullets, task, cut, copy, paste, delete, outdent, indent) and the
+/// window's chrome (bell, close, up, down, left, right, folder, plus, source, updown).
+QIcon menuIcon(const QString &name, const QColor &color, int size = 16);
 
 } // namespace ot
