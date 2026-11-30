@@ -99,6 +99,43 @@ public:
 
 std::unique_ptr<RenderedBlock> renderBlock(const Block &block, const RenderContext &context);
 
+/// The room kept above and below a block. It depends on the kind of block
+/// (and a heading's level) only, so it is known without laying the block out.
+struct BlockMargins {
+    qreal top = 0;
+    qreal bottom = 0;
+};
+BlockMargins blockMargins(const Block &block, const EditorTheme &theme, qreal zoom);
+
+/// Guesses how tall blocks will be from their text and the theme's metrics,
+/// without laying anything out. The editor lays out only the blocks near the
+/// screen; the rest of a long document stands in at these heights until it is
+/// scrolled to. Guessing close keeps the scroll bar honest, nothing more.
+class HeightEstimator
+{
+public:
+    HeightEstimator() = default;
+    HeightEstimator(const EditorTheme &theme, qreal width, qreal zoom);
+    /// The block as shown when not being edited.
+    qreal estimate(const Block &block, int listDepth, int tocEntries) const;
+
+private:
+    /// Lines of `length` characters wrapped at `width`.
+    qreal wrappedLines(qsizetype length, qreal charWidth, qreal width) const;
+    qreal textHeight(QStringView text, qreal width) const;
+
+    qreal m_width = 600;
+    qreal m_zoom = 1.0;
+    qreal m_fontSize = 16;
+    qreal m_bodyLine = 26;
+    qreal m_bodyChar = 8;
+    qreal m_monoLine = 22;
+    qreal m_monoChar = 8;
+    qreal m_headingLine[7] = {};
+    qreal m_headingChar[7] = {};
+    qreal m_headingPad[7] = {};
+};
+
 /// What decides how a block being edited looks: which constructs the caret
 /// stands in. Equal keys render alike, so a block need not be laid out again.
 QString revealKey(const Block &block, int caret, const LinkReferences *references);

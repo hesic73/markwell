@@ -23,6 +23,8 @@ namespace ot {
 namespace {
 
 constexpr QChar LineSeparator(0x2028);
+/// Line height of headings, by level, relative to their font size.
+constexpr qreal HeadingLineHeights[] = {1.2, 1.2, 1.225, 1.43, 1.4, 1.4, 1.4};
 
 QCache<QString, QList<InlineNode>> &inlineCache()
 {
@@ -106,6 +108,9 @@ public:
         case BlockKind::Rule: rule(); break;
         case BlockKind::Html: html(); break;
         }
+        const BlockMargins margins = blockMargins(m_block, m_theme, m_zoom);
+        m_out.marginTop = margins.top;
+        m_out.marginBottom = margins.bottom;
         finish();
     }
 
@@ -545,7 +550,6 @@ private:
     {
         setDocWidth(0, 0);
         m_cursor.setBlockFormat(lineFormat(bodyLineHeight()));
-        m_out.marginTop = m_out.marginBottom = std::round(0.8 * m_fontSize);
         if (m_context.toc && isTableOfContents(m_block)) {
             tableOfContents();
             return;
@@ -592,16 +596,13 @@ private:
     {
         setDocWidth(0, 0);
         const int level = headingLevel(m_block);
-        static const qreal lineHeights[] = {1.2, 1.2, 1.225, 1.43, 1.4, 1.4, 1.4};
         QTextCharFormat format;
         const QFont font = m_theme.headingFont(level, m_zoom);
         format.setFont(font);
         format.setForeground(level == 6 ? m_theme.muted : m_theme.heading);
-        m_cursor.setBlockFormat(lineFormat(std::round(font.pixelSize() * lineHeights[level])));
+        m_cursor.setBlockFormat(lineFormat(std::round(font.pixelSize() * HeadingLineHeights[level])));
         // As in Typora, the "#" marks stay hidden while editing: the level is set with Ctrl+1..6.
         inlineContent(contentMap(m_block), format);
-        m_out.marginTop = std::round(1.0 * m_fontSize + (level <= 2 ? 0.25 * m_fontSize : 0));
-        m_out.marginBottom = std::round(1.0 * m_fontSize);
         if (level <= m_theme.headingRuleLevels) {
             const qreal pad = std::round(0.3 * font.pixelSize());
             m_bottomPad = pad + 1;
@@ -620,7 +621,6 @@ private:
         const qreal indent = std::round(30 * m_zoom) * (m_context.listDepth + 1);
         setDocWidth(indent, 0);
         m_cursor.setBlockFormat(lineFormat(bodyLineHeight()));
-        m_out.marginTop = m_out.marginBottom = std::round(0.8 * m_fontSize);
         inlineContent(contentMap(m_block), bodyFormat());
         const int depth = m_context.listDepth;
         const int number = m_context.listNumber;
@@ -667,7 +667,6 @@ private:
         const qreal step = std::round(19 * m_zoom);
         setDocWidth(step * depth, std::round(15 * m_zoom));
         m_cursor.setBlockFormat(lineFormat(bodyLineHeight()));
-        m_out.marginTop = m_out.marginBottom = std::round(0.8 * m_fontSize);
         inlineContent(map, bodyFormat(m_theme.quoteText));
         m_decorate = [this, depth, step] {
             for (int d = 0; d < depth; ++d) {
@@ -719,7 +718,6 @@ private:
         option.setTabStopDistance(QFontMetricsF(mono).horizontalAdvance(QLatin1Char(' ')) * 4);
         m_out.doc->setDefaultTextOption(option);
         m_cursor.setBlockFormat(lineFormat(std::round(mono.pixelSize() * 1.5)));
-        m_out.marginTop = m_out.marginBottom = std::round(15 * m_zoom);
 
         Segment code{0, int(m_block.text.size())};
         QString language;
@@ -759,7 +757,6 @@ private:
     {
         const MathInfo info = mathInfo(m_block.text);
         const QString latex = m_block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();
-        m_out.marginTop = m_out.marginBottom = std::round(0.8 * m_fontSize);
         QTextCharFormat format = bodyFormat();
         if (active()) {
             m_codeMode = true;
@@ -825,7 +822,6 @@ private:
         const TableInfo info = tableInfo(m_block.text);
         const int columns = std::max(1, info.columns);
         const int rows = std::max(1, int(info.rows.size()));
-        m_out.marginTop = m_out.marginBottom = std::round(0.8 * m_fontSize);
 
         QTextTableFormat format;
         format.setBorder(1);
@@ -895,7 +891,6 @@ private:
     void rule()
     {
         setDocWidth(0, 0);
-        m_out.marginTop = m_out.marginBottom = std::round(16 * m_zoom);
         if (active()) {
             m_cursor.setBlockFormat(lineFormat(bodyLineHeight()));
             source(0, int(m_block.text.size()), markerFormat(bodyFormat()));
@@ -914,7 +909,6 @@ private:
     void html()
     {
         setDocWidth(0, 0);
-        m_out.marginTop = m_out.marginBottom = std::round(0.8 * m_fontSize);
         m_cursor.setBlockFormat(lineFormat(bodyLineHeight()));
         if (active()) {
             QTextCharFormat format;
@@ -1178,6 +1172,152 @@ bool isTableOfContents(const Block &block)
 {
     return block.kind == BlockKind::Paragraph && block.text.size() <= 12
         && block.text.trimmed().compare(QLatin1String("[TOC]"), Qt::CaseInsensitive) == 0;
+}
+
+BlockMargins blockMargins(const Block &block, const EditorTheme &theme, qreal zoom)
+{
+    const qreal fontSize = theme.fontSize * zoom;
+    switch (block.kind) {
+    case BlockKind::Heading: {
+        const int level = headingLevel(block);
+        return {std::round(1.0 * fontSize + (level <= 2 ? 0.25 * fontSize : 0)), std::round(1.0 * fontSize)};
+    }
+    case BlockKind::CodeFence:
+    case BlockKind::IndentedCode:
+    case BlockKind::FrontMatter: {
+        const qreal margin = std::round(15 * zoom);
+        return {margin, margin};
+    }
+    case BlockKind::Rule: {
+        const qreal margin = std::round(16 * zoom);
+        return {margin, margin};
+    }
+    default: {
+        const qreal margin = std::round(0.8 * fontSize);
+        return {margin, margin};
+    }
+    }
+}
+
+HeightEstimator::HeightEstimator(const EditorTheme &theme, qreal width, qreal zoom)
+    : m_width(width)
+    , m_zoom(zoom)
+    , m_fontSize(theme.fontSize * zoom)
+{
+    // Ordinary prose, for the average width of a character.
+    static const QString sample = QStringLiteral("The quick brown fox jumps over the lazy dog, 0123456789. ");
+    m_bodyLine = std::round(m_fontSize * theme.lineHeight);
+    m_bodyChar = QFontMetricsF(theme.bodyFont(zoom)).horizontalAdvance(sample) / sample.size();
+    const QFont mono = theme.monoFont(zoom);
+    m_monoLine = std::round(mono.pixelSize() * 1.5);
+    m_monoChar = QFontMetricsF(mono).horizontalAdvance(QLatin1Char('x'));
+    for (int level = 1; level <= 6; ++level) {
+        const QFont font = theme.headingFont(level, zoom);
+        m_headingLine[level] = std::round(font.pixelSize() * HeadingLineHeights[level]);
+        m_headingChar[level] = QFontMetricsF(font).horizontalAdvance(sample) / sample.size();
+        m_headingPad[level] = level <= theme.headingRuleLevels ? std::round(0.3 * font.pixelSize()) + 1 : 0;
+    }
+}
+
+qreal HeightEstimator::wrappedLines(qsizetype length, qreal charWidth, qreal width) const
+{
+    return std::max<qreal>(1, std::ceil(length * charWidth / std::max<qreal>(40, width)));
+}
+
+qreal HeightEstimator::textHeight(QStringView text, qreal width) const
+{
+    qreal height = 0;
+    for (const QStringView line : text.tokenize(u'\n')) {
+        // What is shown: emphasis marks and link targets are not, and a formula
+        // takes about half the room of its source.
+        qreal length = 0;
+        bool inMath = false;
+        bool tall = false;
+        for (qsizetype i = 0; i < line.size(); ++i) {
+            const QChar c = line.at(i);
+            if (c == u'$') {
+                inMath = !inMath;
+            } else if (inMath) {
+                length += 0.5;
+                if (c == u'\\' && (line.mid(i + 1).startsWith(u"frac") || line.mid(i + 1).startsWith(u"sum")
+                                     || line.mid(i + 1).startsWith(u"int") || line.mid(i + 1).startsWith(u"left")))
+                    tall = true;
+            } else if (c == u']' && i + 1 < line.size() && line.at(i + 1) == u'(') {
+                const qsizetype close = line.indexOf(u')', i);
+                if (close > i)
+                    i = close;
+            } else if (c != u'*' && c != u'`' && c != u'~') {
+                length += 1;
+            }
+        }
+        // Tall formulas make their lines taller.
+        const qreal lineHeight = m_bodyLine + (tall ? std::round(0.5 * m_fontSize) : 0);
+        height += wrappedLines(qsizetype(std::ceil(length)), m_bodyChar, width) * lineHeight;
+    }
+    return std::max(height, m_bodyLine);
+}
+
+qreal HeightEstimator::estimate(const Block &block, int listDepth, int tocEntries) const
+{
+    const QString &text = block.text;
+    switch (block.kind) {
+    case BlockKind::Paragraph:
+        if (isTableOfContents(block))
+            return std::ceil(std::max(1, tocEntries) * m_bodyLine);
+        return std::ceil(textHeight(text, m_width));
+    case BlockKind::Html:
+        return std::ceil(textHeight(text, m_width));
+    case BlockKind::Heading: {
+        const int level = std::clamp(headingLevel(block), 1, 6);
+        // Setext headings are underlined on their second line, which is not shown.
+        const qsizetype end = text.indexOf(QLatin1Char('\n'));
+        const qsizetype length = (end < 0 ? text.size() : end) - (level + 1);
+        return std::ceil(wrappedLines(std::max<qsizetype>(1, length), m_headingChar[level], m_width) * m_headingLine[level]
+                         + m_headingPad[level]);
+    }
+    case BlockKind::ListItem: {
+        const ListInfo info = listInfo(text);
+        const qreal indent = std::round(30 * m_zoom) * (listDepth + 1);
+        return std::ceil(textHeight(QStringView(text).mid(info.valid ? info.contentStart : 0), m_width - indent));
+    }
+    case BlockKind::Quote: {
+        int depth = 1;
+        while (depth < text.size() && depth < 8 && text.at(depth) == QLatin1Char('>'))
+            ++depth;
+        return std::ceil(textHeight(text, m_width - std::round(19 * m_zoom) * depth - std::round(15 * m_zoom)));
+    }
+    case BlockKind::CodeFence:
+    case BlockKind::IndentedCode:
+    case BlockKind::FrontMatter: {
+        // The fences are not shown.
+        qsizetype lines = 0;
+        qreal height = 0;
+        const qreal width = m_width - 2 * std::round(12 * m_zoom);
+        for (const QStringView line : QStringView(text).tokenize(u'\n')) {
+            ++lines;
+            height += wrappedLines(line.size(), m_monoChar, width) * m_monoLine;
+        }
+        if (block.kind != BlockKind::IndentedCode && lines >= 2)
+            height -= 2 * m_monoLine;
+        return std::ceil(std::max(height, m_monoLine) + 2 * std::round(8 * m_zoom));
+    }
+    case BlockKind::MathBlock: {
+        // Display math is larger than the text; rows of a matrix less so, fractions and integrals more.
+        const qreal rows = 1 + text.count(QLatin1String("\\\\"));
+        qreal height = 1.6 * m_fontSize * (1 + 0.6 * (rows - 1));
+        if (text.contains(QLatin1String("\\frac")) || text.contains(QLatin1String("\\int"))
+            || text.contains(QLatin1String("\\sum")))
+            height += m_fontSize;
+        return std::ceil(height);
+    }
+    case BlockKind::Table: {
+        const qsizetype rows = std::max<qsizetype>(1, text.count(QLatin1Char('\n')));
+        return std::ceil(rows * (m_bodyLine + 2 * std::round(6 * m_zoom)) + rows + 1);
+    }
+    case BlockKind::Rule:
+        return std::max<qreal>(2, std::round(2 * m_zoom));
+    }
+    return m_bodyLine;
 }
 
 std::unique_ptr<RenderedBlock> renderBlock(const Block &block, const RenderContext &context)
