@@ -4,12 +4,26 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTreeWidget>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
 
 using namespace ot;
+
+namespace {
+
+void writeFile(const QString &path, const QString &text)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(text.toUtf8());
+}
+
+} // namespace
 
 /// The window around the editor: preferences, menus, the sidebar.
 class TestApp : public QObject
@@ -89,6 +103,33 @@ private slots:
         QCOMPARE(window->editor()->theme().name, QStringLiteral("Github"));
         QCOMPARE(window->editor()->theme().fontSize, 16.0);
         delete window;
+    }
+
+    void outlineFollowsCaret()
+    {
+        MainWindow window;
+        QString markdown;
+        for (int i = 0; i < 3000; ++i)
+            markdown += QStringLiteral("# Part %1\n\ntext\n\n## Section %1\n\nmore\n\n").arg(i);
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("long.md"));
+        writeFile(path, markdown);
+        QVERIFY(window.openFile(path));
+        MarkdownEditor *e = window.editor();
+        auto *outline = window.findChild<QTreeWidget *>(QStringLiteral("outline"));
+        QVERIFY(outline);
+
+        e->setCaret({4 * 1234 + 3, 0}); // the paragraph under "Section 1234"
+        QVERIFY(outline->currentItem());
+        QCOMPARE(outline->currentItem()->text(0), QStringLiteral("Section 1234"));
+        e->setCaret({4 * 2000, 0}); // the heading itself
+        QCOMPARE(outline->currentItem()->text(0), QStringLiteral("Part 2000"));
+
+        // Moving about under one heading keeps it selected; the lookup is a
+        // binary search, so there is no timing to test here.
+        for (int i = 0; i < 16; ++i)
+            e->setCaret({8000 + i, 0});
+        QCOMPARE(outline->currentItem()->text(0), QStringLiteral("Section 2003"));
     }
 };
 

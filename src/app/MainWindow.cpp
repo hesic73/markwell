@@ -145,17 +145,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
     connect(m_editor, &MarkdownEditor::caretMoved, this, [this] {
         m_countTimer.start();
-        // The outline follows the caret.
-        const int block = m_editor->caretBlock();
-        QTreeWidgetItem *best = nullptr;
-        for (QTreeWidgetItemIterator it(m_outline); *it; ++it) {
-            if ((*it)->data(0, Qt::UserRole).toInt() <= block)
-                best = *it;
-        }
-        if (best && m_outline->currentItem() != best) {
-            const QSignalBlocker blocker(m_outline);
-            m_outline->setCurrentItem(best);
-        }
+        followCaretInOutline();
     });
     connect(m_source, &SourceEditor::modificationChanged, this, &MainWindow::updateTitle);
     connect(m_source, &SourceEditor::textChanged, this, [this] {
@@ -754,7 +744,34 @@ void MainWindow::updateOutline()
 {
     const QList<MarkdownEditor::Heading> headings =
         isSourceMode() ? MarkdownEditor::headingsOf(blocksFromMarkdown(m_source->markdown())) : m_editor->headings();
+    // Typing in a long document changes the outline rarely: when only the
+    // headings' places moved, the tree is kept and just told where they are.
+    const auto sameTitles = [&] {
+        if (headings.size() != m_outlineHeadings.size())
+            return false;
+        for (qsizetype i = 0; i < headings.size(); ++i) {
+            if (headings[i].level != m_outlineHeadings[i].level || headings[i].title != m_outlineHeadings[i].title)
+                return false;
+        }
+        return true;
+    };
+    if (!m_outlineItems.isEmpty() && sameTitles()) {
+        for (qsizetype i = 0; i < headings.size(); ++i) {
+            m_outlineItems[i]->setData(0, Qt::UserRole, headings[i].block);
+            m_outlineBlocks[i] = headings[i].block;
+        }
+        m_outlineHeadings = headings;
+        m_outlineFollowed = -2;
+        followCaretInOutline();
+        return;
+    }
+
     m_outline->clear();
+    m_outlineHeadings = headings;
+    m_outlineItems.clear();
+    m_outlineBlocks.clear();
+    m_outlineItems.reserve(headings.size());
+    m_outlineBlocks.reserve(headings.size());
     QList<QPair<int, QTreeWidgetItem *>> stack;
     for (const MarkdownEditor::Heading &heading : headings) {
         while (!stack.isEmpty() && stack.last().first >= heading.level)
@@ -763,14 +780,31 @@ void MainWindow::updateOutline()
         item->setText(0, heading.title.isEmpty() ? tr("(untitled)") : heading.title);
         item->setToolTip(0, heading.title);
         item->setData(0, Qt::UserRole, heading.block);
-        if (heading.level <= 2) {
-            QFont font = item->font(0);
-            font.setWeight(heading.level == 1 ? QFont::DemiBold : QFont::Medium);
-            item->setFont(0, font);
-        }
         stack.append({heading.level, item});
+        m_outlineItems.append(item);
+        m_outlineBlocks.append(heading.block);
     }
     m_outline->expandAll();
+    m_outlineFollowed = -2;
+    followCaretInOutline();
+}
+
+void MainWindow::followCaretInOutline()
+{
+    // Called on every caret move: a binary search over the headings' blocks
+    // (kept in document order) instead of a walk over the whole tree.
+    const int block = isSourceMode() ? -1 : m_editor->caretBlock();
+    if (block == m_outlineFollowed)
+        return;
+    m_outlineFollowed = block;
+    const auto after = std::upper_bound(m_outlineBlocks.cbegin(), m_outlineBlocks.cend(), block);
+    if (after == m_outlineBlocks.cbegin())
+        return;
+    QTreeWidgetItem *best = m_outlineItems.at(after - m_outlineBlocks.cbegin() - 1);
+    if (m_outline->currentItem() != best) {
+        const QSignalBlocker blocker(m_outline);
+        m_outline->setCurrentItem(best);
+    }
 }
 
 void MainWindow::updateCounts()

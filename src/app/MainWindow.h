@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorTheme.h"
+#include "MarkdownEditor.h"
 
 #include <QHash>
 #include <QMainWindow>
@@ -17,6 +18,7 @@ class QStackedWidget;
 class QToolButton;
 class QTreeView;
 class QTreeWidget;
+class QTreeWidgetItem;
 class QFileSystemWatcher;
 
 namespace ot {
@@ -82,6 +84,8 @@ private:
     void setSourceMode(bool on);
     void updateTitle();
     void updateOutline();
+    /// Selects the heading the caret is under.
+    void followCaretInOutline();
     void updateCounts();
     void showFind(bool replace);
     void zoom(int steps);
@@ -109,6 +113,11 @@ private:
     QTreeView *m_files = nullptr;
     QFileSystemModel *m_fileModel = nullptr;
     QTreeWidget *m_outline = nullptr;
+    // What the outline shows, in document order, for finding the caret's heading quickly.
+    QList<MarkdownEditor::Heading> m_outlineHeadings;
+    QList<QTreeWidgetItem *> m_outlineItems;
+    QList<int> m_outlineBlocks;
+    int m_outlineFollowed = -2;
     QLabel *m_folderLabel = nullptr;
     QWidget *m_footer = nullptr;
     QToolButton *m_sidebarButton = nullptr;
