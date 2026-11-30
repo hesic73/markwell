@@ -4,7 +4,9 @@
 #include "Exporter.h"
 #include "MarkdownEditor.h"
 #include "MathRenderer.h"
+#include "Settings.h"
 
+#include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
@@ -322,6 +324,277 @@ private slots:
             f->draw(&p, QPointF(10, 50), 1.0);
         }
         QVERIFY(hasInkInRect(img, img.rect()));
+    }
+
+    void autoNumberingOffByDefault()
+    {
+        // Matches Typora: Preferences > Markdown > Math > Auto numbering is off by default,
+        // and the preference is marked implemented so the UI enables it.
+        const Settings::Definition *def = Settings::definition(pref::MathNumbering);
+        QVERIFY(def != nullptr);
+        QVERIFY(def->implemented);
+        QCOMPARE(def->fallback.toBool(), false);
+
+        MarkdownEditor editor;
+        editor.resize(700, 400);
+        editor.show();
+        QVERIFY(!editor.autoNumberMath());
+
+        editor.setMarkdown(QStringLiteral("Intro.\n\n$$\n\\begin{equation}\nE = mc^2 \\label{eq:e}\n\\end{equation}\n$$\n"));
+        editor.setCaret({0, 0});
+        QApplication::processEvents();
+        QCOMPARE(editor.mathNumberForBlock(1), 0);
+        QVERIFY(editor.mathLabels().isEmpty());
+
+        const QImage offImg = editor.viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        // No right-aligned tag when numbering is off.
+        QVERIFY(!hasInkInRect(offImg, QRect(offImg.width() - 90, 0, 85, offImg.height())));
+
+        editor.setAutoNumberMath(true);
+        QApplication::processEvents();
+        QCOMPARE(editor.mathNumberForBlock(1), 1);
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:e")), QStringLiteral("1"));
+
+        const QImage onImg = editor.viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        QVERIFY(onImg != offImg);
+        // Right-aligned "(1)" tag appears near the right edge of the column.
+        QVERIFY(hasInkInRect(onImg, QRect(onImg.width() - 90, 0, 85, onImg.height())));
+    }
+
+    void numberingOrderAndEnvironments()
+    {
+        const QString md = QStringLiteral(
+            "$$\na + b\n$$\n\n"
+            "$$\n\\begin{equation}\nE = mc^2 \\label{eq:einstein}\n\\end{equation}\n$$\n\n"
+            "$$\n\\begin{equation*}\nx = 0\n\\end{equation*}\n$$\n\n"
+            "$$\n\\begin{align}\na &= b \\label{eq:a} \\\\\nc &= d \\notag \\\\\ne &= f \\tag{*} \\label{eq:star} \\\\\ng &= h \\label{eq:g}\n\\end{align}\n$$\n\n"
+            "$$\n\\begin{gather}\np = q \\\\\nr = s \\label{eq:s}\n\\end{gather}\n$$\n\n"
+            "$$\n\\begin{multline}\nx + y \\\\\n+ z = 0 \\label{eq:ml}\n\\end{multline}\n$$\n");
+
+        MarkdownEditor editor;
+        editor.setAutoNumberMath(true);
+        editor.setMarkdown(md);
+        QCOMPARE(editor.blocks().size(), 6);
+        // Block 0: bare display math (no numbered environment).
+        QCOMPARE(editor.mathNumberForBlock(0), 0);
+        // Block 1: equation -> 1.
+        QCOMPARE(editor.mathNumberForBlock(1), 1);
+        // Block 2: equation* -> unnumbered.
+        QCOMPARE(editor.mathNumberForBlock(2), 0);
+        // Block 3: align with 4 rows, one \notag and one explicit \tag{*} -> consumes 2 numbers (2, 3).
+        QCOMPARE(editor.mathNumberForBlock(3), 2);
+        // Block 4: gather with 2 rows -> consumes 2 numbers (4, 5).
+        QCOMPARE(editor.mathNumberForBlock(4), 4);
+        // Block 5: multline -> consumes 1 number (6).
+        QCOMPARE(editor.mathNumberForBlock(5), 6);
+
+        const MathLabels &labels = editor.mathLabels();
+        QCOMPARE(labels.value(QStringLiteral("eq:einstein")), QStringLiteral("1"));
+        QCOMPARE(labels.value(QStringLiteral("eq:a")), QStringLiteral("2"));
+        QCOMPARE(labels.value(QStringLiteral("eq:star")), QStringLiteral("*"));
+        QCOMPARE(labels.value(QStringLiteral("eq:g")), QStringLiteral("3"));
+        QCOMPARE(labels.value(QStringLiteral("eq:s")), QStringLiteral("5"));
+        QCOMPARE(labels.value(QStringLiteral("eq:ml")), QStringLiteral("6"));
+    }
+
+    void incrementalRenumberingOnInsertAndDelete()
+    {
+        const QString md = QStringLiteral(
+            "Intro paragraph.\n\n"
+            "$$\n\\begin{equation}\nx = 1 \\label{eq:first}\n\\end{equation}\n$$\n\n"
+            "$$\n\\begin{align}\ny &= 2 \\label{eq:y1} \\\\\nz &= 3 \\label{eq:y2}\n\\end{align}\n$$\n\n"
+            "See $\\eqref{eq:first}$ and $\\eqref{eq:y2}$.\n");
+
+        MarkdownEditor editor;
+        editor.resize(700, 600);
+        editor.show();
+        editor.setAutoNumberMath(true);
+        editor.setMarkdown(md);
+        // Put caret at end of intro so none of the math blocks are in edit mode.
+        editor.setCaret({0, 0});
+        QApplication::processEvents();
+
+        QCOMPARE(editor.mathNumberForBlock(1), 1);
+        QCOMPARE(editor.mathNumberForBlock(2), 2);
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:first")), QStringLiteral("1"));
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:y2")), QStringLiteral("3"));
+        const QImage initialImg = editor.viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+
+        // Insert a new numbered display block at the top (after intro).
+        editor.setCaret({0, int(editor.blocks()[0].text.size())});
+        editor.insertMarkdown(QStringLiteral("\n\n$$\n\\begin{equation}\nw = 0 \\label{eq:zero}\n\\end{equation}\n$$"));
+        editor.setCaret({0, 0});
+        QApplication::processEvents();
+
+        QCOMPARE(editor.mathNumberForBlock(1), 1); // newly inserted w = 0
+        QCOMPARE(editor.mathNumberForBlock(2), 2); // shifted from 1
+        QCOMPARE(editor.mathNumberForBlock(3), 3); // shifted from 2
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:zero")), QStringLiteral("1"));
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:first")), QStringLiteral("2"));
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:y1")), QStringLiteral("3"));
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:y2")), QStringLiteral("4"));
+        const QImage afterInsertImg = editor.viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        QVERIFY(afterInsertImg != initialImg);
+
+        // Delete the inserted display block above: downstream blocks must renumber back.
+        editor.setCaret({1, 0});
+        editor.deleteBlock();
+        editor.setCaret({0, 0});
+        QApplication::processEvents();
+
+        QCOMPARE(editor.mathNumberForBlock(1), 1);
+        QCOMPARE(editor.mathNumberForBlock(2), 2);
+        QVERIFY(!editor.mathLabels().contains(QStringLiteral("eq:zero")));
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:first")), QStringLiteral("1"));
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:y2")), QStringLiteral("3"));
+        const QImage afterDeleteImg = editor.viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        QCOMPARE(afterDeleteImg, initialImg);
+
+        // Virtualized large document: inserting a numbered equation at the top updates
+        // far-below blocks that have not been laid out yet.
+        QString large = QStringLiteral("Top.\n\n");
+        for (int i = 0; i < 120; ++i)
+            large += QStringLiteral("Paragraph %1.\n\n$$\n\\begin{equation}\nx_{%1} = %1 \\label{eq:v%1}\n\\end{equation}\n$$\n\n").arg(i);
+        editor.setMarkdown(large);
+        const int lastEqBlock = int(editor.blocks().size()) - 1;
+        QCOMPARE(editor.mathNumberForBlock(lastEqBlock), 120);
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:v119")), QStringLiteral("120"));
+
+        editor.setCaret({0, 4});
+        editor.insertMarkdown(QStringLiteral("\n\n$$\n\\begin{equation}\n\\text{new}\n\\end{equation}\n$$"));
+        QCOMPARE(editor.mathNumberForBlock(int(editor.blocks().size()) - 1), 121);
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:v119")), QStringLiteral("121"));
+    }
+
+    void eqrefResolutionAndExports()
+    {
+        // Direct formula-level check: resolved \eqref renders differently from unresolved (???)
+        // and matches the exact tag text.
+        MathLabels labels;
+        labels.insert(QStringLiteral("eq:euler"), QStringLiteral("42"));
+        MathTypesetOptions resolvedOpt;
+        resolvedOpt.labels = &labels;
+        resolvedOpt.labelContext = math::nextLabelContext();
+
+        const auto unresolved = math::typesetEm(QStringLiteral("\\eqref{eq:euler}"), false);
+        const auto resolved = math::typesetEm(QStringLiteral("\\eqref{eq:euler}"), false, resolvedOpt);
+        const auto literal = math::typesetEm(QStringLiteral("\\text{(42)}"), false);
+        QVERIFY(unresolved && resolved && literal);
+        QVERIFY(unresolved->toSvg(16, Qt::black) != resolved->toSvg(16, Qt::black));
+        QCOMPARE(resolved->toSvg(16, Qt::black), literal->toSvg(16, Qt::black));
+
+        // Explicit \tag + \label resolves even when automatic numbering is OFF.
+        MarkdownEditor editor;
+        editor.setMarkdown(QStringLiteral("Ref $\\eqref{eq:custom}$.\n\n$$\nE = mc^2 \\tag{3.1} \\label{eq:custom}\n$$\n"));
+        QVERIFY(!editor.autoNumberMath());
+        QCOMPARE(editor.mathLabels().value(QStringLiteral("eq:custom")), QStringLiteral("3.1"));
+
+        // HTML export: autoNumberMath controls numbering and resolves \eqref (forward & backward).
+        const QString doc = QStringLiteral(
+            "Forward ref $\\eqref{eq:two}$.\n\n"
+            "$$\n\\begin{equation}\na = 1 \\label{eq:one}\n\\end{equation}\n$$\n\n"
+            "$$\n\\begin{align}\nb &= 2 \\label{eq:two} \\\\\nc &= 3\n\\end{align}\n$$\n\n"
+            "Back ref $\\ref{eq:one}$.\n");
+        const QList<Block> blocks = blocksFromMarkdown(doc);
+        HtmlOptions offOpts;
+        offOpts.autoNumberMath = false;
+        HtmlOptions onOpts;
+        onOpts.autoNumberMath = true;
+        const QString htmlOff = exportToHtml(blocks, EditorTheme::github(), QStringLiteral("Off"), QString(), offOpts);
+        const QString htmlOn = exportToHtml(blocks, EditorTheme::github(), QStringLiteral("On"), QString(), onOpts);
+        QVERIFY(htmlOff != htmlOn);
+        // With numbering on, the display SVGs carry tags, making their rendered SVGs wider.
+        QRegularExpression widthRe(QStringLiteral("<div class=\"math\"><svg[^>]*width=\"([0-9.]+)\""));
+        auto mOff = widthRe.globalMatch(htmlOff);
+        auto mOn = widthRe.globalMatch(htmlOn);
+        QVERIFY(mOff.hasNext() && mOn.hasNext());
+        QVERIFY(mOn.next().captured(1).toDouble() > mOff.next().captured(1).toDouble());
+        QVERIFY(mOff.hasNext() && mOn.hasNext());
+        QVERIFY(mOn.next().captured(1).toDouble() > mOff.next().captured(1).toDouble());
+
+        // PDF print with autoNumberMath ON succeeds and produces a valid PDF.
+        editor.setAutoNumberMath(true);
+        editor.setMarkdown(doc);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pdfPath = dir.filePath(QStringLiteral("numbered.pdf"));
+        QPdfWriter writer(pdfPath);
+        writer.setPageSize(QPageSize(QPageSize::A4));
+        QVERIFY(printDocument(&editor, &writer, EditorTheme::github(), PrintOptions{}));
+        QFile pdfFile(pdfPath);
+        QVERIFY(pdfFile.open(QIODevice::ReadOnly));
+        const QByteArray bytes = pdfFile.readAll();
+        QVERIFY(bytes.startsWith("%PDF-"));
+        QVERIFY(bytes.size() > 1000);
+    }
+
+    void errorColorPerThemeWithoutRetypesetting()
+    {
+        math::clearCache();
+        QCOMPARE(math::cacheSize(), std::size_t(0));
+
+        const EditorTheme light = EditorTheme::github();
+        const EditorTheme dark = EditorTheme::night();
+        QVERIFY(light.error != dark.error);
+
+        const QString badLatex = QStringLiteral("x + \\unknowncommand");
+        const auto f = math::typesetEm(badLatex, true);
+        QVERIFY(f && f->hasErrors());
+        QCOMPARE(math::cacheSize(), std::size_t(1));
+
+        // Paint with Github error colour and Night error colour: zero re-typesets.
+        auto paintWith = [&](const EditorTheme &theme) {
+            QImage img(320, 60, QImage::Format_RGB32);
+            img.fill(theme.background);
+            QPainter p(&img);
+            f->draw(&p, QPointF(8, 40), 20.0, theme.text, -1, theme.error);
+            return img;
+        };
+        const QImage lightImg = paintWith(light);
+        const QImage darkImg = paintWith(dark);
+        QCOMPARE(math::cacheSize(), std::size_t(1));
+
+        auto hasColorNear = [](const QImage &img, const QColor &target) {
+            for (int y = 0; y < img.height(); ++y) {
+                for (int x = 0; x < img.width(); ++x) {
+                    const QColor c = img.pixelColor(x, y);
+                    if (std::abs(c.red() - target.red()) <= 8 && std::abs(c.green() - target.green()) <= 8
+                        && std::abs(c.blue() - target.blue()) <= 8)
+                        return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY2(hasColorNear(lightImg, light.error), "Light theme error colour not painted");
+        QVERIFY2(hasColorNear(darkImg, dark.error), "Night theme error colour not painted");
+
+        // BlockRenderer uses theme.error for both themes without re-typesetting.
+        Block block;
+        block.kind = BlockKind::MathBlock;
+        block.text = QStringLiteral("$$\n") + badLatex + QStringLiteral("\n$$");
+        RenderContext ctx;
+        ctx.width = 600;
+        ctx.theme = &light;
+        const auto rLight = renderBlock(block, ctx);
+        ctx.theme = &dark;
+        const auto rDark = renderBlock(block, ctx);
+        QCOMPARE(math::cacheSize(), std::size_t(1));
+
+        QImage bDark(600, qCeil(rDark->height) + 10, QImage::Format_RGB32);
+        bDark.fill(dark.background);
+        {
+            QPainter p(&bDark);
+            MarkdownEditor::paintRendered(p, *rDark, dark, bDark.rect(), 1.0);
+        }
+        QVERIFY2(hasColorNear(bDark, dark.error), "Rendered block on Night did not use Night error colour");
+
+        // HTML SVG export uses SvgOptions::errorColor per theme without re-typesetting.
+        const QList<Block> blocks = blocksFromMarkdown(block.text + QLatin1Char('\n'));
+        const QString lightHtml = exportToHtml(blocks, light, QStringLiteral("L"), QString());
+        const QString darkHtml = exportToHtml(blocks, dark, QStringLiteral("D"), QString());
+        QCOMPARE(math::cacheSize(), std::size_t(1));
+        QVERIFY(lightHtml.contains(QStringLiteral("fill=\"%1\"").arg(light.error.name())));
+        QVERIFY(darkHtml.contains(QStringLiteral("fill=\"%1\"").arg(dark.error.name())));
     }
 };
 

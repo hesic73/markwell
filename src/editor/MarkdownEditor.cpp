@@ -753,8 +753,8 @@ void MarkdownEditor::syncGeometry()
                 geometry.toc = isTableOfContents(block);
                 geometry.definesReference =
                     block.kind == BlockKind::Paragraph && block.text.contains(QLatin1String("]:"));
-                geometry.hasMathRef =
-                    block.text.contains(QLatin1String("\\ref")) || block.text.contains(QLatin1String("\\eqref"));
+                geometry.hasMathRef = block.text.contains(QLatin1Char('\\'))
+                    && (block.text.contains(QLatin1String("\\ref")) || block.text.contains(QLatin1String("\\eqref")));
                 if (block.kind == BlockKind::MathBlock) {
                     const MathInfo info = mathInfo(block.text);
                     const QString latex = block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();

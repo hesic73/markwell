@@ -35,6 +35,7 @@ int main(int argc, char **argv)
     int caretBlock = -1;
     int caretOffset = 0;
     bool unfocused = false;
+    bool numberMath = false;
     qreal zoom = 1.0;
     for (int i = 3; i < args.size(); ++i) {
         const QString &arg = args[i];
@@ -57,6 +58,8 @@ int main(int argc, char **argv)
             ++i;
         } else if (arg == QLatin1String("--unfocused")) {
             unfocused = true;
+        } else if (arg == QLatin1String("--number-math")) {
+            numberMath = true;
         }
     }
 
@@ -65,6 +68,7 @@ int main(int argc, char **argv)
     ot::MarkdownEditor editor(&window);
     editor.resize(size);
     editor.setTheme(ot::EditorTheme::byName(theme));
+    editor.setAutoNumberMath(numberMath);
     if (zoom > 0)
         editor.setZoom(zoom);
     editor.setBaseDir(QFileInfo(args[1]).absolutePath());

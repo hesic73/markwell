@@ -43,17 +43,26 @@ int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     if (argc < 2) {
-        std::fprintf(stderr, "usage: %s FILE.md\n", argv[0]);
+        std::fprintf(stderr, "usage: %s FILE.md [--number-math]\n", argv[0]);
         return 2;
     }
-    QFile file(QString::fromLocal8Bit(argv[1]));
+    bool numberMath = false;
+    QString path;
+    for (int i = 1; i < argc; ++i) {
+        if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--number-math"))
+            numberMath = true;
+        else if (path.isEmpty())
+            path = QString::fromLocal8Bit(argv[i]);
+    }
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        std::fprintf(stderr, "cannot read %s\n", argv[1]);
+        std::fprintf(stderr, "cannot read %s\n", qPrintable(path));
         return 1;
     }
     const QString markdown = QString::fromUtf8(file.readAll());
 
     ot::MarkdownEditor editor;
+    editor.setAutoNumberMath(numberMath);
     editor.resize(1000, 800);
     editor.show();
     app.processEvents();

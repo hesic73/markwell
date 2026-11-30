@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QMenuBar>
@@ -171,6 +172,23 @@ private slots:
             if (box->text() == QLatin1String("Auto pair brackets and quotes"))
                 QVERIFY(!box->isEnabled());
         }
+
+        // Auto Numbering Math Equations is enabled and wired to the editor.
+        QComboBox *mathNum = nullptr;
+        for (QComboBox *combo : page->findChildren<QComboBox *>()) {
+            if (combo->itemText(0) == QLatin1String("No Automatic Equation Numbering"))
+                mathNum = combo;
+        }
+        QVERIFY(mathNum);
+        QVERIFY(mathNum->isEnabled());
+        QCOMPARE(mathNum->currentIndex(), 0);
+        QVERIFY(!window.editor()->autoNumberMath());
+        Settings::instance().setValue(pref::MathNumbering, true);
+        QCOMPARE(mathNum->currentIndex(), 1);
+        QVERIFY(window.editor()->autoNumberMath());
+        Settings::instance().reset(pref::MathNumbering);
+        QCOMPARE(mathNum->currentIndex(), 0);
+        QVERIFY(!window.editor()->autoNumberMath());
 
         // Searching leaves the panes that match.
         page->search(QStringLiteral("reading speed"));
