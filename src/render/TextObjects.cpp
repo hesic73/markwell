@@ -4,14 +4,16 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
-#include <QHash>
 #include <QFontInfo>
+#include <QHash>
 #include <QPainter>
 #include <QPointer>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextLayout>
 #include <QTextObjectInterface>
+
+#include <algorithm>
 
 namespace ot {
 
@@ -21,11 +23,14 @@ constexpr int MathDisplayProperty = QTextFormat::UserProperty + 21;
 constexpr int MathSizeProperty = QTextFormat::UserProperty + 22;
 constexpr int MathColorProperty = QTextFormat::UserProperty + 23;
 constexpr int MathScaleProperty = QTextFormat::UserProperty + 24;
+constexpr int MathColumnWidthProperty = QTextFormat::UserProperty + 25;
+
+/// Minimum horizontal gap (in em) between a display formula and its right-aligned \tag.
+constexpr qreal TagGapEm = 1.0;
 
 std::shared_ptr<const Formula> formulaFor(const QTextFormat &format)
 {
-    return math::typeset(format.stringProperty(MathSourceProperty), format.boolProperty(MathDisplayProperty),
-                         format.doubleProperty(MathSizeProperty), format.colorProperty(MathColorProperty));
+    return math::typesetEm(format.stringProperty(MathSourceProperty), format.boolProperty(MathDisplayProperty));
 }
 
 /// Draws typeset LaTeX. Qt gives an inline object the descent of its format's
@@ -44,9 +49,18 @@ public:
         const std::shared_ptr<const Formula> formula = formulaFor(format);
         if (!formula)
             return {};
-        const qreal scale = format.doubleProperty(MathScaleProperty);
+        const qreal pxPerEm = format.doubleProperty(MathSizeProperty) * format.doubleProperty(MathScaleProperty);
         const QFontMetricsF metrics(format.toCharFormat().font());
-        return QSizeF(formula->width() * scale, formula->ascent() * scale + metrics.descent());
+        const qreal fw = formula->width() * pxPerEm;
+        const qreal ascent = (formula->hasTags() ? formula->tagAscent() : formula->ascent()) * pxPerEm;
+        const qreal colWidth = format.doubleProperty(MathColumnWidthProperty);
+        if (formula->hasTags()) {
+            const qreal tagW = formula->maxTagWidth() * pxPerEm;
+            const qreal gap = TagGapEm * pxPerEm;
+            const qreal totalW = colWidth > 0 ? std::max(colWidth, fw + gap + tagW) : (fw + gap + tagW);
+            return QSizeF(totalW, ascent + metrics.descent());
+        }
+        return QSizeF(fw, ascent + metrics.descent());
     }
 
     void drawObject(QPainter *painter, const QRectF &rect, QTextDocument *document, int position,
@@ -55,14 +69,30 @@ public:
         const std::shared_ptr<const Formula> formula = formulaFor(format);
         if (!formula)
             return;
-        qreal baseline = rect.top() + formula->ascent() * format.doubleProperty(MathScaleProperty);
+        const qreal pxPerEm = format.doubleProperty(MathSizeProperty) * format.doubleProperty(MathScaleProperty);
+        const QColor color = format.colorProperty(MathColorProperty);
+        const qreal ascent = (formula->hasTags() ? formula->tagAscent() : formula->ascent()) * pxPerEm;
+        qreal baseline = rect.top() + ascent;
         const QTextBlock block = document->findBlock(position);
         if (const QTextLayout *layout = block.layout()) {
             const QTextLine line = layout->lineForTextPosition(position - block.position());
             if (line.isValid())
                 baseline = document->documentLayout()->blockBoundingRect(block).top() + line.y() + line.ascent();
         }
-        formula->draw(painter, QPointF(rect.left(), baseline), format.doubleProperty(MathScaleProperty));
+        const qreal colWidth = format.doubleProperty(MathColumnWidthProperty);
+        if (colWidth > 0 && formula->hasTags()) {
+            // Centre the equation in the column unless it would crowd the right-aligned tag.
+            const qreal fw = formula->width() * pxPerEm;
+            const qreal tagW = formula->maxTagWidth() * pxPerEm;
+            const qreal gap = TagGapEm * pxPerEm;
+            qreal fx = (rect.width() - fw) / 2.0;
+            const qreal maxFx = rect.width() - tagW - gap - fw;
+            if (fx > maxFx)
+                fx = std::max<qreal>(0.0, maxFx);
+            formula->draw(painter, QPointF(rect.left() + fx, baseline), pxPerEm, color, rect.right());
+        } else {
+            formula->draw(painter, QPointF(rect.left(), baseline), pxPerEm, color, -1);
+        }
     }
 };
 
@@ -104,11 +134,13 @@ QFont fontWithDescent(const QFont &base, qreal depth)
 
 bool mathTypesets(const QString &latex, bool display, qreal pixelSize)
 {
-    return math::typeset(latex, display, pixelSize, Qt::black) != nullptr;
+    Q_UNUSED(pixelSize);
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display);
+    return formula != nullptr && !formula->hasErrors();
 }
 
 bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const QTextCharFormat &textFormat,
-                qreal maxWidth, qreal sizeFactor)
+                qreal maxWidth, qreal sizeFactor, bool fullWidth, bool *hasErrors)
 {
     const QFont font = textFormat.font();
     const int pixels = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
@@ -116,25 +148,33 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
     const qreal factor = sizeFactor > 0 ? sizeFactor : (display ? 1.2 : 1.08);
     const qreal pixelSize = pixels * factor;
     const QColor color = textFormat.foreground().color();
-    const std::shared_ptr<const Formula> formula = math::typeset(latex, display, pixelSize, color);
+    const std::shared_ptr<const Formula> formula = math::typesetEm(latex, display);
     if (!formula)
         return false;
+    if (hasErrors)
+        *hasErrors = formula->hasErrors();
 
     QAbstractTextDocumentLayout *layout = cursor.document()->documentLayout();
     if (!layout->handlerForObject(MathObjectType))
         layout->registerHandler(MathObjectType, mathObject());
 
     // A formula wider than the column is shrunk, down to a limit where it stays readable.
-    const qreal scale = maxWidth > 0 && formula->width() > maxWidth ? qMax(0.5, maxWidth / formula->width()) : 1.0;
+    const bool tagged = formula->hasTags();
+    const qreal unscaledWidth = tagged ? (formula->width() + TagGapEm + formula->maxTagWidth()) * pixelSize
+                                       : formula->width() * pixelSize;
+    const qreal scale = maxWidth > 0 && unscaledWidth > maxWidth ? qMax(0.5, maxWidth / unscaledWidth) : 1.0;
+    const qreal descentPx = (tagged ? formula->tagDescent() : formula->descent()) * pixelSize * scale;
+
     QTextCharFormat format = textFormat;
     format.setObjectType(MathObjectType);
     format.setVerticalAlignment(QTextCharFormat::AlignBaseline);
-    format.setFont(fontWithDescent(textFormat.font(), formula->descent() * scale));
+    format.setFont(fontWithDescent(textFormat.font(), descentPx));
     format.setProperty(MathSourceProperty, latex);
     format.setProperty(MathDisplayProperty, display);
     format.setProperty(MathSizeProperty, pixelSize);
     format.setProperty(MathColorProperty, color);
     format.setProperty(MathScaleProperty, scale);
+    format.setProperty(MathColumnWidthProperty, (fullWidth && tagged && maxWidth > 0) ? maxWidth : 0.0);
     format.setBackground(Qt::NoBrush);
     cursor.insertText(QString(QChar::ObjectReplacementCharacter), format);
     return true;

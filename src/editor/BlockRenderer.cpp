@@ -170,13 +170,14 @@ private:
     /// paragraphs with math took time quadratic in their length. An edit block
     /// puts all layout off until finish(). (Not opened for every block: tables
     /// without math build faster outside one.)
-    bool insertFormula(const QString &latex, bool display, const QTextCharFormat &format, qreal sizeFactor = 0)
+    bool insertFormula(const QString &latex, bool display, const QTextCharFormat &format, qreal sizeFactor = 0,
+                       bool fullWidth = false, bool *hasErrors = nullptr)
     {
         if (m_editBlock.isNull()) {
             m_editBlock = QTextCursor(m_out.doc.get());
             m_editBlock.beginEditBlock();
         }
-        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor);
+        return insertMath(m_cursor, latex, display, format, m_docWidth, sizeFactor, fullWidth, hasErrors);
     }
 
     void addRun(int docPos, int docLength, int source, int sourceLength, bool atomic)
@@ -301,13 +302,13 @@ private:
     }
 
     bool math(const QString &latex, bool display, const QTextCharFormat &format, int sourceFrom, int sourceTo,
-              qreal sizeFactor = 0)
+              qreal sizeFactor = 0, bool fullWidth = false)
     {
         const int position = m_cursor.position();
         QTextCharFormat plain = format;
         plain.setAnchor(false);
         plain.clearBackground();
-        if (!insertFormula(latex, display, plain, sizeFactor))
+        if (!insertFormula(latex, display, plain, sizeFactor, fullWidth))
             return false;
         addRun(position, m_cursor.position() - position, sourceFrom, sourceTo - sourceFrom, true);
         return true;
@@ -1055,8 +1056,10 @@ private:
             preview.setLineHeight(0, QTextBlockFormat::SingleHeight);
             preview.setTopMargin(sourcePad + previewPad);
             m_cursor.insertBlock(preview);
-            const bool typesets = !latex.isEmpty() && insertFormula(latex, true, format);
-            if (!typesets) {
+            bool hasErrors = false;
+            const bool inserted = !latex.isEmpty() && insertFormula(latex, true, format, 0, true, &hasErrors);
+            const bool typesets = inserted && !hasErrors;
+            if (!inserted) {
                 QTextCharFormat note = bodyFormat(latex.isEmpty() ? m_theme.muted : m_theme.error);
                 note.setFontItalic(true);
                 m_cursor.insertText(latex.isEmpty() ? QStringLiteral("(empty formula)") : QStringLiteral("(cannot typeset this formula)"),
@@ -1094,8 +1097,8 @@ private:
             atomic(QStringLiteral("$$ $$"), info.latex.start, info.latex.start, note);
             return;
         }
-        if (!math(latex, true, format, info.latex.start, info.latex.end)) {
-            QTextCharFormat error = m_theme.monoFont(m_zoom).toString().isEmpty() ? format : format;
+        if (!math(latex, true, format, info.latex.start, info.latex.end, 0, true)) {
+            QTextCharFormat error = format;
             error.setFont(m_theme.monoFont(m_zoom));
             error.setForeground(m_theme.error);
             m_codeMode = true;

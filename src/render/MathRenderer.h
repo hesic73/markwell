@@ -4,38 +4,75 @@
 #include <QPointF>
 #include <QString>
 
+#include <cstddef>
 #include <memory>
 
 class QPainter;
 
 namespace ot {
 
-/// One laid-out formula, ready to draw.
+/// One laid-out formula, ready to draw at any size and colour.
 class Formula
 {
 public:
     virtual ~Formula() = default;
+    /// Width in pixels at the formula's nominal pixelSize (or in em when pixelSize == 1).
     virtual qreal width() const = 0;
     /// Height above the baseline.
     virtual qreal ascent() const = 0;
     /// Depth below the baseline.
     virtual qreal descent() const = 0;
-    /// Draws with the baseline starting at `origin`, scaled by `scale`.
+    /// Whether parsing or layout reported an error (Error or Fatal diagnostic).
+    virtual bool hasErrors() const { return false; }
+    /// Whether a fatal resource limit was exceeded (source too long, macro loop, etc.).
+    virtual bool hasFatalError() const { return false; }
+    /// Whether the formula carries one or more \tag boxes.
+    virtual bool hasTags() const { return false; }
+    /// Widest \tag box at the formula's nominal pixelSize (0 when untagged).
+    virtual qreal maxTagWidth() const { return 0; }
+    /// Ascent above the baseline including any \tag boxes.
+    virtual qreal tagAscent() const { return ascent(); }
+    /// Depth below the baseline including any \tag boxes.
+    virtual qreal tagDescent() const { return descent(); }
+
+    /// Draws with the baseline starting at `origin`, scaled by `scale`, using the
+    /// nominal pixelSize and colour passed to typeset().
     virtual void draw(QPainter *painter, const QPointF &origin, qreal scale) const = 0;
+
+    /// Draws with the baseline starting at `origin` using explicit `pxPerEm` and `color`.
+    /// Tags are right-aligned to `tagRight` (in painter coordinates) when `tagRight >= 0`,
+    /// or placed 1em after the formula otherwise.
+    virtual void draw(QPainter *painter, const QPointF &origin, qreal pxPerEm, const QColor &color,
+                      qreal tagRight = -1) const = 0;
+
+    /// Renders the formula to a standalone SVG string using ot-math's outline writer.
+    virtual QString toSvg(qreal pxPerEm, const QColor &color, qreal padding = 0.1, bool drawTags = true) const = 0;
 };
 
-/// Typesets LaTeX math. Results are cached, so asking again is cheap.
+/// Typesets LaTeX math via ot-math. Layout is size- and colour-independent and
+/// cached by (latex, display) so zooming or switching themes never re-typesets.
 namespace math {
 
 /// False when the math fonts could not be found; formulas then stay as text.
 bool available();
 
-/// Whether braces, environments and \\left/\\right pairs all close. The
-/// typesetter draws unfinished input half-done instead of refusing it.
+/// Whether braces, environments and \left/\right pairs balance (and no trailing ^/_).
 bool isComplete(const QString &latex);
 
-/// Returns nothing when the source is not valid LaTeX.
-std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize, const QColor &color);
+/// Typesets LaTeX once per (latex, display); `pixelSize` and `color` are applied
+/// at draw time and do not enter the cache key. Returns nullptr when fonts are
+/// unavailable or the source is empty.
+std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize = 1.0,
+                                       const QColor &color = Qt::black);
+
+/// Typesets LaTeX in em units (pixelSize == 1.0); pass pixelSize and colour at draw time.
+std::shared_ptr<const Formula> typesetEm(const QString &latex, bool display);
+
+/// Number of entries currently held in the math engine's LRU cache.
+std::size_t cacheSize();
+
+/// Clears the math engine's formula cache.
+void clearCache();
 
 } // namespace math
 
