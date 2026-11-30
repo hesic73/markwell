@@ -1,6 +1,6 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-foreach(name tst_document tst_editor)
+foreach(name tst_document tst_editor tst_largedoc)
   add_executable(${name} ${name}.cpp)
   target_link_libraries(${name} PRIVATE ot_lib Qt6::Test ot_warnings)
   add_test(NAME ${name} COMMAND ${name})
