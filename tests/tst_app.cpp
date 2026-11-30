@@ -1,4 +1,5 @@
 #include "Exporter.h"
+#include "FindBar.h"
 #include "InWindowDialog.h"
 #include "MainWindow.h"
 #include "MarkdownEditor.h"
@@ -390,6 +391,25 @@ private slots:
         e->setCaret({0, 9});
         run(QStringLiteral("Switch Image Syntax"), QStringLiteral("Markdown"));
         QCOMPARE(e->markdown(), QStringLiteral("before ![pic](pic.png) after\n"));
+    }
+
+    void findBarCounter()
+    {
+        MainWindow window;
+        window.show();
+        window.editor()->setMarkdown(QStringLiteral("one two one\n\nthree one\n"));
+        window.editor()->setCaret({0, 0});
+        triggerAction(window, QStringLiteral("Find..."));
+        auto *bar = window.findChild<FindBar *>();
+        QVERIFY(bar);
+        bar->findChild<QLineEdit *>(QStringLiteral("findField"))->setText(QStringLiteral("one"));
+        QCOMPARE(bar->counterText(), QStringLiteral("3"));
+        bar->next();
+        QCOMPARE(bar->counterText(), QStringLiteral("1 / 3"));
+        bar->next();
+        bar->next();
+        QCOMPARE(bar->counterText(), QStringLiteral("3 / 3"));
+        QVERIFY(!bar->isReplacing());
     }
 
     void insertTableDialog()

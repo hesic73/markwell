@@ -1,17 +1,37 @@
 #include "FindBar.h"
 
+#include "Icons.h"
 #include "MarkdownEditor.h"
 #include "SourceEditor.h"
 
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QRegularExpression>
+#include <QTextBlock>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 namespace ot {
+
+namespace {
+
+constexpr int ModeWidth = 84;
+
+QToolButton *option(QLineEdit *field, const QString &text, const QString &tip)
+{
+    auto *button = new QToolButton(field);
+    button->setText(text);
+    button->setToolTip(tip);
+    button->setCheckable(true);
+    button->setObjectName(QStringLiteral("findOption"));
+    button->setFocusPolicy(Qt::NoFocus);
+    button->setCursor(Qt::PointingHandCursor);
+    return button;
+}
+
+} // namespace
 
 FindBar::FindBar(MarkdownEditor *editor, QWidget *parent)
     : QWidget(parent)
@@ -19,90 +39,167 @@ FindBar::FindBar(MarkdownEditor *editor, QWidget *parent)
 {
     setObjectName(QStringLiteral("findBar"));
     setAttribute(Qt::WA_StyledBackground);
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 6, 12, 6);
-    layout->setSpacing(4);
+    auto *grid = new QGridLayout(this);
+    grid->setContentsMargins(12, 7, 14, 7);
+    grid->setHorizontalSpacing(10);
+    grid->setVerticalSpacing(6);
 
-    auto *findRow = new QHBoxLayout;
-    findRow->setSpacing(4);
+    // "Search ▾" opens the replace row; on that row "Replace ▴" closes it.
+    m_searchMode = new QToolButton;
+    m_searchMode->setText(tr("Search") + QStringLiteral(" ▾"));
+    m_replaceMode = new QToolButton;
+    m_replaceMode->setText(tr("Replace") + QStringLiteral(" ▴"));
+    for (QToolButton *mode : {m_searchMode, m_replaceMode}) {
+        mode->setObjectName(QStringLiteral("findMode"));
+        mode->setAutoRaise(true);
+        mode->setFocusPolicy(Qt::NoFocus);
+        mode->setCursor(Qt::PointingHandCursor);
+    }
+    connect(m_searchMode, &QToolButton::clicked, this, [this] { setReplacing(true); });
+    connect(m_replaceMode, &QToolButton::clicked, this, [this] { setReplacing(false); });
+    auto *searchModeBox = new QWidget;
+    searchModeBox->setFixedWidth(ModeWidth);
+    auto *searchModeLayout = new QHBoxLayout(searchModeBox);
+    searchModeLayout->setContentsMargins(0, 0, 0, 0);
+    searchModeLayout->addStretch(1);
+    searchModeLayout->addWidget(m_searchMode);
+    grid->addWidget(searchModeBox, 0, 0);
+
+    // The options sit inside the search field, at its right end.
     m_find = new QLineEdit;
-    m_find->setPlaceholderText(tr("Find"));
-    m_find->setClearButtonEnabled(true);
-    m_case = new QToolButton;
-    m_case->setText(QStringLiteral("Aa"));
-    m_case->setToolTip(tr("Match case"));
-    m_word = new QToolButton;
-    m_word->setText(QStringLiteral("W"));
-    m_word->setToolTip(tr("Whole words"));
-    m_regex = new QToolButton;
-    m_regex->setText(QStringLiteral(".*"));
-    m_regex->setToolTip(tr("Regular expression"));
+    m_find->setObjectName(QStringLiteral("findField"));
+    m_find->setPlaceholderText(tr("search text"));
+    m_case = option(m_find, QStringLiteral("Aa"), tr("Match Case"));
+    m_word = option(m_find, QStringLiteral("|ab|"), tr("Whole Word"));
+    m_regex = option(m_find, QStringLiteral("(.*)"), tr("Use Regular Expression"));
+    auto *inside = new QHBoxLayout(m_find);
+    inside->setContentsMargins(0, 3, 4, 3);
+    inside->setSpacing(3);
+    inside->addStretch(1);
     for (QToolButton *button : {m_case, m_word, m_regex}) {
-        button->setCheckable(true);
-        button->setAutoRaise(true);
+        inside->addWidget(button);
         connect(button, &QToolButton::toggled, this, &FindBar::search);
     }
-    auto *previousButton = new QToolButton;
-    previousButton->setText(QStringLiteral("↑"));
-    previousButton->setToolTip(tr("Previous (Shift+Enter)"));
-    auto *nextButton = new QToolButton;
-    nextButton->setText(QStringLiteral("↓"));
-    nextButton->setToolTip(tr("Next (Enter)"));
-    auto *closeButton = new QToolButton;
-    closeButton->setText(QStringLiteral("✕"));
-    closeButton->setToolTip(tr("Close (Esc)"));
-    for (QToolButton *button : {previousButton, nextButton, closeButton})
-        button->setAutoRaise(true);
-    m_count = new QLabel;
-    m_count->setMinimumWidth(80);
-    findRow->addWidget(m_find, 1);
-    findRow->addWidget(m_case);
-    findRow->addWidget(m_word);
-    findRow->addWidget(m_regex);
-    findRow->addWidget(m_count);
-    findRow->addWidget(previousButton);
-    findRow->addWidget(nextButton);
-    findRow->addWidget(closeButton);
-    layout->addLayout(findRow);
+    m_find->setTextMargins(0, 0, 96, 0);
+    grid->addWidget(m_find, 0, 1);
 
-    m_replaceRow = new QWidget;
-    auto *replaceRow = new QHBoxLayout(m_replaceRow);
-    replaceRow->setContentsMargins(0, 0, 0, 0);
-    replaceRow->setSpacing(4);
+    auto *controls = new QHBoxLayout;
+    controls->setSpacing(4);
+    m_up = new QToolButton;
+    m_up->setToolTip(tr("Previous (Shift+Enter)"));
+    m_down = new QToolButton;
+    m_down->setToolTip(tr("Next (Enter)"));
+    m_close = new QToolButton;
+    m_close->setToolTip(tr("Close (Esc)"));
+    for (QToolButton *button : {m_up, m_down, m_close}) {
+        button->setAutoRaise(true);
+        button->setObjectName(QStringLiteral("findButton"));
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setIconSize(QSize(16, 16));
+    }
+    m_count = new QLabel;
+    m_count->setObjectName(QStringLiteral("findCount"));
+    m_count->setMinimumWidth(64);
+    m_count->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    controls->addWidget(m_up);
+    controls->addWidget(m_down);
+    controls->addWidget(m_count, 1);
+    controls->addSpacing(8);
+    controls->addWidget(m_close);
+    auto *controlsBox = new QWidget;
+    controlsBox->setLayout(controls);
+    controls->setContentsMargins(0, 0, 0, 0);
+    controlsBox->setFixedWidth(170);
+    grid->addWidget(controlsBox, 0, 2);
+
+    auto *replaceModeLayout = new QHBoxLayout;
+    replaceModeLayout->setContentsMargins(0, 0, 0, 0);
+    replaceModeLayout->addStretch(1);
+    replaceModeLayout->addWidget(m_replaceMode);
+    auto *replaceModeBox = new QWidget;
+    replaceModeBox->setFixedWidth(ModeWidth);
+    replaceModeBox->setLayout(replaceModeLayout);
     m_replace = new QLineEdit;
-    m_replace->setPlaceholderText(tr("Replace with"));
-    auto *replaceButton = new QToolButton;
-    replaceButton->setText(tr("Replace"));
+    m_replace->setObjectName(QStringLiteral("findField"));
+    m_replace->setPlaceholderText(tr("replace with"));
     auto *replaceAllButton = new QToolButton;
     replaceAllButton->setText(tr("All"));
-    replaceAllButton->setToolTip(tr("Replace all"));
-    replaceRow->addWidget(m_replace, 1);
-    replaceRow->addWidget(replaceButton);
-    replaceRow->addWidget(replaceAllButton);
-    layout->addWidget(m_replaceRow);
+    replaceAllButton->setToolTip(tr("Replace All"));
+    auto *replaceButton = new QToolButton;
+    replaceButton->setText(tr("Replace"));
+    for (QToolButton *button : {replaceAllButton, replaceButton}) {
+        button->setAutoRaise(true);
+        button->setObjectName(QStringLiteral("findText"));
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setCursor(Qt::PointingHandCursor);
+    }
+    auto *replaceButtons = new QHBoxLayout;
+    replaceButtons->setContentsMargins(0, 0, 0, 0);
+    replaceButtons->addWidget(replaceAllButton);
+    replaceButtons->addStretch(1);
+    replaceButtons->addWidget(replaceButton);
+    auto *replaceButtonsBox = new QWidget;
+    replaceButtonsBox->setLayout(replaceButtons);
+    replaceButtonsBox->setFixedWidth(170);
+    grid->addWidget(replaceModeBox, 1, 0);
+    grid->addWidget(m_replace, 1, 1);
+    grid->addWidget(replaceButtonsBox, 1, 2);
+    m_replaceRow = replaceModeBox;
+    m_replaceButtons = replaceButtonsBox;
 
     connect(m_find, &QLineEdit::textChanged, this, &FindBar::search);
     connect(m_find, &QLineEdit::returnPressed, this, [this] { find(false); });
     connect(m_replace, &QLineEdit::returnPressed, this, &FindBar::replaceOne);
-    connect(previousButton, &QToolButton::clicked, this, [this] { find(true); });
-    connect(nextButton, &QToolButton::clicked, this, [this] { find(false); });
-    connect(closeButton, &QToolButton::clicked, this, &FindBar::close);
+    connect(m_up, &QToolButton::clicked, this, [this] { find(true); });
+    connect(m_down, &QToolButton::clicked, this, [this] { find(false); });
+    connect(m_close, &QToolButton::clicked, this, &FindBar::close);
     connect(replaceButton, &QToolButton::clicked, this, &FindBar::replaceOne);
     connect(replaceAllButton, &QToolButton::clicked, this, &FindBar::replaceEvery);
+    setReplacing(false);
 }
 
 void FindBar::setTheme(const EditorTheme &theme)
 {
+    m_theme = theme;
+    const QColor muted = theme.dark ? theme.muted : QColor(0x77, 0x77, 0x77);
+    const QColor field = theme.dark ? theme.background.lighter(115) : QColor(Qt::white);
+    const QColor line = theme.dark ? theme.border.lighter(140) : QColor(0xcc, 0xcc, 0xcc);
     const QString sheet = QStringLiteral(
         "#findBar { background: %1; border-bottom: 1px solid %2; }"
-        "#findBar QLineEdit { background: %3; color: %4; border: 1px solid %2; border-radius: 3px; padding: 3px 6px; }"
-        "#findBar QToolButton { color: %5; border: none; padding: 3px 6px; border-radius: 3px; }"
-        "#findBar QToolButton:hover { background: %6; color: %4; }"
-        "#findBar QToolButton:checked { background: %6; color: %4; }"
-        "#findBar QLabel { color: %5; }")
-                              .arg(theme.sidebarBackground.name(), theme.border.name(), theme.background.name(),
-                                   theme.text.name(), theme.muted.name(), theme.sidebarActive.name());
+        "#findBar QLineEdit#findField { background: %3; color: %4; border: 1px solid %5; border-radius: 2px;"
+        " padding: 3px 8px; font-size: 13px; min-height: 18px; }"
+        "#findBar QLineEdit#findField:focus { border: 1px solid #66afe9; }"
+        "#findBar QToolButton#findMode, #findBar QToolButton#findText { color: %4; border: none; padding: 3px 4px;"
+        " font-size: 12px; background: transparent; }"
+        "#findBar QToolButton#findMode:hover, #findBar QToolButton#findText:hover { color: #4183c4; }"
+        "#findBar QToolButton#findButton { border: none; padding: 3px; border-radius: 3px; background: transparent; }"
+        "#findBar QToolButton#findButton:hover { background: %6; }"
+        "#findBar QToolButton#findOption { color: %7; border: 1px solid transparent; border-radius: 2px;"
+        " padding: 0 3px; font-size: 11px; font-weight: bold; background: transparent; }"
+        "#findBar QToolButton#findOption:hover { border-color: %5; }"
+        "#findBar QToolButton#findOption:checked { color: %4; border: 1px solid %7; background: %6; }"
+        "#findBar QLabel#findCount { color: %7; font-size: 12px; }")
+                              .arg(theme.background.name(), theme.border.name(), field.name(), theme.text.name(),
+                                   line.name(), theme.sidebarHover.name(), muted.name());
     setStyleSheet(sheet);
+    m_up->setIcon(menuIcon(QStringLiteral("up"), theme.text));
+    m_down->setIcon(menuIcon(QStringLiteral("down"), theme.text));
+    m_close->setIcon(menuIcon(QStringLiteral("close"), theme.text, 14));
+}
+
+void FindBar::setReplacing(bool on)
+{
+    m_searchMode->setVisible(!on);
+    m_replaceRow->setVisible(on);
+    m_replace->setVisible(on);
+    m_replaceButtons->setVisible(on);
+    if (on && isVisible())
+        m_replace->setFocus();
+}
+
+bool FindBar::isReplacing() const
+{
+    return m_replace->isVisibleTo(this);
 }
 
 void FindBar::setSourceEditor(SourceEditor *source)
@@ -114,7 +211,7 @@ void FindBar::setSourceEditor(SourceEditor *source)
 
 void FindBar::open(bool replace)
 {
-    m_replaceRow->setVisible(replace);
+    setReplacing(replace);
     show();
     QString selected = m_source ? m_source->textCursor().selectedText() : m_editor->selectedMarkdown();
     if (!selected.isEmpty() && !selected.contains(QChar::ParagraphSeparator) && !selected.contains(QLatin1Char('\n')))
@@ -151,6 +248,50 @@ void FindBar::search()
     updateCount();
 }
 
+int FindBar::currentMatch() const
+{
+    // The same expression the editors search with.
+    QString pattern = m_regex->isChecked() ? m_find->text() : QRegularExpression::escape(m_find->text());
+    if (m_word->isChecked())
+        pattern = QStringLiteral("\\b(?:%1)\\b").arg(pattern);
+    const QRegularExpression expression(pattern, m_case->isChecked() ? QRegularExpression::NoPatternOption
+                                                                     : QRegularExpression::CaseInsensitiveOption);
+    if (!expression.isValid() || m_find->text().isEmpty())
+        return 0;
+    const auto countBefore = [&expression](const QString &text, int start, int end, int *index) {
+        // Matches before the selection, and whether the selection is one.
+        QRegularExpressionMatchIterator it = expression.globalMatch(text);
+        while (it.hasNext()) {
+            const QRegularExpressionMatch match = it.next();
+            if (match.capturedLength() == 0)
+                continue;
+            if (match.capturedStart() == start && match.capturedEnd() == end)
+                return true;
+            if (match.capturedStart() >= start)
+                return false;
+            ++*index;
+        }
+        return false;
+    };
+    int index = 0;
+    if (m_source) {
+        const QTextCursor cursor = m_source->textCursor();
+        if (!cursor.hasSelection())
+            return 0;
+        return countBefore(m_source->toPlainText(), cursor.selectionStart(), cursor.selectionEnd(), &index) ? index + 1 : 0;
+    }
+    if (!m_editor->hasSelection())
+        return 0;
+    const Pos from = std::min(m_editor->caret(), m_editor->anchor());
+    const Pos to = std::max(m_editor->caret(), m_editor->anchor());
+    if (from.block != to.block)
+        return 0;
+    const QList<Block> &blocks = m_editor->blocks();
+    for (int i = 0; i < from.block; ++i)
+        countBefore(blocks[i].text, INT_MAX, INT_MAX, &index);
+    return countBefore(blocks[from.block].text, from.offset, to.offset, &index) ? index + 1 : 0;
+}
+
 void FindBar::updateCount()
 {
     if (m_find->text().isEmpty()) {
@@ -158,7 +299,17 @@ void FindBar::updateCount()
         return;
     }
     const int count = m_source ? m_source->matchCount() : m_editor->matchCount();
-    m_count->setText(count == 0 ? tr("No results") : tr("%n match(es)", nullptr, count));
+    if (count == 0) {
+        m_count->setText(tr("No Results"));
+        return;
+    }
+    const int current = currentMatch();
+    m_count->setText(current > 0 ? QStringLiteral("%1 / %2").arg(current).arg(count) : QString::number(count));
+}
+
+QString FindBar::counterText() const
+{
+    return m_count->text();
 }
 
 void FindBar::find(bool backwards)
@@ -169,6 +320,7 @@ void FindBar::find(bool backwards)
         m_source->findNext(backwards);
     else
         m_editor->findNext(backwards);
+    updateCount();
 }
 
 void FindBar::replaceOne()
