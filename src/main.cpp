@@ -24,6 +24,7 @@ int main(int argc, char *argv[])
     const QStringList paths = parser.positionalArguments();
     if (paths.isEmpty()) {
         auto *window = new ot::MainWindow;
+        window->restoreOnLaunch();
         window->show();
     } else {
         for (const QString &path : paths) {

@@ -1,6 +1,10 @@
 #include "Icons.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
+#include <QStandardPaths>
 #include <QPainter>
 #include <QPixmap>
 #include <QSvgRenderer>
@@ -119,6 +123,19 @@ QIcon menuIcon(const QString &name, const QColor &color, int size)
     for (const qreal ratio : {1.0, 1.25, 1.5, 2.0, 3.0})
         icon.addPixmap(render(name, color, size, ratio));
     return icon;
+}
+
+QString cachedSvg(const QString &name, const QString &svg)
+{
+    const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+                             .filePath(name + QStringLiteral(".svg"));
+    if (!QFileInfo::exists(path)) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(svg.toUtf8());
+    }
+    return path;
 }
 
 } // namespace ot

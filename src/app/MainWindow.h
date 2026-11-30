@@ -25,6 +25,7 @@ namespace ot {
 
 class FindBar;
 class NotificationBar;
+class PreferencesPage;
 class MarkdownEditor;
 class SourceEditor;
 
@@ -42,6 +43,10 @@ public:
     QString filePath() const { return m_path; }
     MarkdownEditor *editor() const { return m_editor; }
     bool isSourceMode() const;
+    /// What a window opened without files shows: see Preferences › Files › On Launch.
+    void restoreOnLaunch();
+    void showPreferences(const QString &pane = {});
+    void hidePreferences();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -112,6 +117,8 @@ private:
     QStackedWidget *m_stack = nullptr;
     FindBar *m_find = nullptr;
     NotificationBar *m_notice = nullptr;
+    QStackedWidget *m_central = nullptr;
+    PreferencesPage *m_prefs = nullptr;
     QSplitter *m_splitter = nullptr;
     QWidget *m_sidebar = nullptr;
     QToolButton *m_filesTab = nullptr;

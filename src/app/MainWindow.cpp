@@ -8,6 +8,7 @@
 #include "MarkdownEditor.h"
 #include "MenuStyle.h"
 #include "NotificationBar.h"
+#include "PreferencesPage.h"
 #include "Settings.h"
 #include "SourceEditor.h"
 
@@ -121,7 +122,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_splitter->addWidget(content);
     m_splitter->setStretchFactor(1, 1);
     m_splitter->setSizes({260, 1000});
-    setCentralWidget(m_splitter);
+    // The Preferences page takes the document's place, as in Typora.
+    m_central = new QStackedWidget;
+    m_central->addWidget(m_splitter);
+    setCentralWidget(m_central);
 
     buildMenus();
 
@@ -199,9 +203,6 @@ MainWindow::MainWindow(QWidget *parent)
     m_typewriterAction->setChecked(settings.flag(pref::TypewriterMode));
     setSidebarVisible(settings.flag(pref::Sidebar));
     setOutlineShown(settings.flag(pref::SidebarOutline));
-    const QString folder = settings.text(pref::Folder);
-    if (!folder.isEmpty() && QFileInfo(folder).isDir())
-        openFolderPath(folder);
     if (!restoreGeometry(settings.value(pref::Geometry).toByteArray())) {
         const QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
         resize(std::min(1280, screen.width() * 4 / 5), std::min(860, screen.height() * 4 / 5));
@@ -273,6 +274,8 @@ void MainWindow::buildMenus()
     action(exportMenu, tr("&PDF..."), {}, [this] { exportPdf(); });
     action(exportMenu, tr("&HTML..."), {}, [this] { exportHtml(); });
     action(file, tr("&Print..."), QKeySequence(tr("Ctrl+Alt+P")), [this] { print(); });
+    file->addSeparator();
+    action(file, tr("Pr&eferences..."), QKeySequence(tr("Ctrl+,")), [this] { showPreferences(); });
     file->addSeparator();
     action(file, tr("&Close"), QKeySequence(tr("Ctrl+W")), [this] { close(); });
     action(file, tr("&Quit"), QKeySequence::Quit, [] { QApplication::closeAllWindows(); });
@@ -653,16 +656,22 @@ void MainWindow::buildSidebar()
     m_files->setFrameShape(QFrame::NoFrame);
     m_files->setAnimated(true);
     m_files->setIndentation(14);
-    connect(m_files, &QTreeView::activated, this, [this](const QModelIndex &index) {
+    const auto switchTo = [this](const QModelIndex &index) {
         const QString path = m_fileModel->filePath(index);
-        if (QFileInfo(path).isFile() && path != m_path && maybeSave())
-            openFile(path);
-    });
-    connect(m_files, &QTreeView::clicked, this, [this](const QModelIndex &index) {
-        const QString path = m_fileModel->filePath(index);
-        if (QFileInfo(path).isFile() && path != m_path && maybeSave())
-            openFile(path);
-    });
+        if (!QFileInfo(path).isFile() || path == m_path)
+            return;
+        const bool modified = m_editor->isModified() || m_source->document()->isModified();
+        // "Save without asking when switch files on side panel".
+        if (modified && !m_path.isEmpty() && Settings::instance().flag(pref::SaveOnSwitch)) {
+            if (!save())
+                return;
+        } else if (!maybeSave()) {
+            return;
+        }
+        openFile(path);
+    };
+    connect(m_files, &QTreeView::activated, this, switchTo);
+    connect(m_files, &QTreeView::clicked, this, switchTo);
     filesLayout->addWidget(m_files, 1);
     auto *openFolderButton = new QToolButton;
     openFolderButton->setText(tr("Open Folder…"));
@@ -871,6 +880,15 @@ void MainWindow::applySetting(const QString &key)
         m_autosaveAction->setChecked(settings.flag(AutoSave));
     } else if (is(Recent) || is(RecordRecent)) {
         rebuildRecent();
+    } else if (is(Zoom)) {
+        if (!qFuzzyCompare(settings.real(Zoom), m_zoom))
+            setZoom(settings.real(Zoom));
+    } else if (is(FocusMode)) {
+        m_editor->setFocusMode(settings.flag(FocusMode));
+        m_focusAction->setChecked(settings.flag(FocusMode));
+    } else if (is(TypewriterMode)) {
+        m_editor->setTypewriterMode(settings.flag(TypewriterMode));
+        m_typewriterAction->setChecked(settings.flag(TypewriterMode));
     } else if (is(CollapsibleOutline)) {
         // Typora's outline is flat unless asked to fold.
         m_outline->setRootIsDecorated(settings.flag(CollapsibleOutline));
@@ -942,6 +960,58 @@ void MainWindow::applyChrome()
     setStyleSheet(sheet);
     m_find->setTheme(t);
     m_notice->setTheme(t);
+    if (m_prefs)
+        m_prefs->setTheme(t);
+}
+
+void MainWindow::showPreferences(const QString &pane)
+{
+    // Built on first use: most sessions never open it.
+    if (!m_prefs) {
+        m_prefs = new PreferencesPage;
+        m_prefs->setTheme(m_theme);
+        m_central->addWidget(m_prefs);
+        connect(m_prefs, &PreferencesPage::closeRequested, this, &MainWindow::hidePreferences);
+        connect(m_prefs, &PreferencesPage::turnOffModesRequested, this, [this] {
+            setFocusMode(false);
+            setTypewriterMode(false);
+        });
+    }
+    if (!pane.isEmpty())
+        m_prefs->showPane(pane);
+    m_central->setCurrentWidget(m_prefs);
+    m_prefs->setFocus();
+}
+
+void MainWindow::hidePreferences()
+{
+    m_central->setCurrentWidget(m_splitter);
+    if (isSourceMode())
+        m_source->setFocus();
+    else
+        m_editor->setFocus();
+}
+
+void MainWindow::restoreOnLaunch()
+{
+    const Settings &settings = Settings::instance();
+    const QString how = settings.text(pref::OnLaunch);
+    if (how == QLatin1String("folder")) {
+        const QString folder = settings.text(pref::Folder);
+        if (!folder.isEmpty() && QFileInfo(folder).isDir())
+            openFolderPath(folder);
+    } else if (how == QLatin1String("file")) {
+        const QString file = settings.text(pref::LastFile);
+        if (!file.isEmpty() && QFileInfo(file).isFile())
+            openFile(file);
+    } else if (how == QLatin1String("custom")) {
+        const QString folder = settings.text(pref::LaunchFolder);
+        if (!folder.isEmpty() && QFileInfo(folder).isDir()) {
+            openFolderPath(folder);
+            setSidebarVisible(true);
+            setOutlineShown(false);
+        }
+    }
 }
 
 // ---- Files ---------------------------------------------------------------------------------------
@@ -984,6 +1054,7 @@ bool MainWindow::openFile(const QString &path)
     if (isSourceMode())
         m_source->setMarkdown(m_editor->markdown());
     addRecent(m_path);
+    Settings::instance().setValue(pref::LastFile, m_path);
     if (m_folder.isEmpty())
         openFolderPath(info.absolutePath());
     else if (m_fileModel)

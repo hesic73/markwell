@@ -1,9 +1,12 @@
 #include "InWindowDialog.h"
 #include "MainWindow.h"
 #include "MarkdownEditor.h"
+#include "PreferencesPage.h"
 #include "Settings.h"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QListWidget>
 #include <QDir>
 #include <QFile>
 #include <QLineEdit>
@@ -117,6 +120,54 @@ private slots:
         QCOMPARE(window->editor()->theme().name, QStringLiteral("Github"));
         QCOMPARE(window->editor()->theme().fontSize, 16.0);
         delete window;
+    }
+
+    void preferencesPage()
+    {
+        MainWindow window;
+        triggerAction(window, QStringLiteral("Preferences..."));
+        auto *page = window.findChild<PreferencesPage *>();
+        QVERIFY(page);
+        QVERIFY(page->isVisibleTo(&window));
+        QCOMPARE(page->paneTitles(), (QStringList{QStringLiteral("Files"), QStringLiteral("Editor"),
+                                                  QStringLiteral("Image"), QStringLiteral("Markdown"),
+                                                  QStringLiteral("Export"), QStringLiteral("Appearance"),
+                                                  QStringLiteral("General")}));
+
+        // A check box writes its setting at once, and the window follows.
+        QCheckBox *status = nullptr;
+        for (QCheckBox *box : page->findChildren<QCheckBox *>()) {
+            if (box->text() == QLatin1String("Show status bar"))
+                status = box;
+        }
+        QVERIFY(status);
+        QVERIFY(status->isChecked());
+        status->click();
+        QCOMPARE(Settings::instance().flag(pref::StatusBar), false);
+        QVERIFY(window.findChild<QWidget *>(QStringLiteral("footer"))->isHidden());
+        // ... and follows the setting when it changes elsewhere.
+        Settings::instance().reset(pref::StatusBar);
+        QVERIFY(status->isChecked());
+        QVERIFY(!window.findChild<QWidget *>(QStringLiteral("footer"))->isHidden());
+
+        // Settings the editor does not act on yet are shown, disabled.
+        for (QCheckBox *box : page->findChildren<QCheckBox *>()) {
+            if (box->text() == QLatin1String("Auto pair brackets and quotes"))
+                QVERIFY(!box->isEnabled());
+        }
+
+        // Searching leaves the panes that match.
+        page->search(QStringLiteral("reading speed"));
+        QCOMPARE(page->currentPane(), QStringLiteral("Appearance"));
+        auto *nav = page->findChild<QListWidget *>(QStringLiteral("prefsNav"));
+        int shown = 0;
+        for (int i = 0; i < nav->count(); ++i)
+            shown += nav->item(i)->isHidden() ? 0 : 1;
+        QCOMPARE(shown, 1);
+        page->search(QString());
+
+        QTest::keyClick(page, Qt::Key_Escape);
+        QVERIFY(!page->isVisibleTo(&window));
     }
 
     void insertTableDialog()
