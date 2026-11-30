@@ -249,6 +249,19 @@ private slots:
         QCOMPARE(grab(*e), before);
     }
 
+    void typewriterModeCentresFarCaret()
+    {
+        auto e = make(longDocument(300));
+        e->setTypewriterMode(true);
+        e->setCaret({int(e->blocks().size()) * 3 / 4, 0});
+        QApplication::processEvents();
+        const QRect caret = caretRect(*e);
+        QVERIFY(std::abs(caret.center().y() - e->viewport()->height() / 2) <= 2);
+        e->setCaret({int(e->blocks().size()) - 1, 0});
+        QApplication::processEvents();
+        QVERIFY(std::abs(caretRect(*e).center().y() - e->viewport()->height() / 2) <= 2);
+    }
+
     void printLaysOutEverything()
     {
         auto e = make(longDocument(100));
