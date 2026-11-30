@@ -391,11 +391,34 @@ std::pair<Pos, Pos> MarkdownEditor::selectionRange() const
     return m_caret < m_anchor ? std::pair{m_caret, m_anchor} : std::pair{m_anchor, m_caret};
 }
 
+std::pair<Pos, Pos> MarkdownEditor::withHiddenFences(Pos from, Pos to) const
+{
+    // The caret never stands in a code block's fences. A selection from the
+    // start of its code into other blocks, or from other blocks to the end of
+    // its code, takes in the whole block, fences and all; otherwise cutting
+    // it would leave a fence behind that swallows what follows.
+    if (from.block == to.block)
+        return {from, to};
+    const Block &first = m_blocks[from.block];
+    if (first.kind == BlockKind::CodeFence) {
+        const FenceInfo info = fenceInfo(first.text);
+        if (info.codeLines && from.offset <= info.code.start)
+            from.offset = 0;
+    }
+    const Block &last = m_blocks[to.block];
+    if (last.kind == BlockKind::CodeFence) {
+        const FenceInfo info = fenceInfo(last.text);
+        if (info.codeLines && to.offset >= info.code.end)
+            to.offset = int(last.text.size());
+    }
+    return {from, to};
+}
+
 QString MarkdownEditor::selectedMarkdown() const
 {
     if (!hasSelection())
         return {};
-    const auto [from, to] = selectionRange();
+    const auto [from, to] = withHiddenFences(selectionRange().first, selectionRange().second);
     if (from.block == to.block)
         return m_blocks[from.block].text.mid(from.offset, to.offset - from.offset);
     QList<Block> parts;
@@ -1346,6 +1369,7 @@ void MarkdownEditor::replaceRange(Pos from, Pos to, const QString &text)
 {
     if (to < from)
         std::swap(from, to);
+    std::tie(from, to) = withHiddenFences(from, to);
     Block &first = m_blocks[from.block];
     const Block last = m_blocks[to.block];
     first.text = first.text.left(from.offset) + text + last.text.mid(to.offset);
@@ -1573,7 +1597,7 @@ void MarkdownEditor::backspace(bool word)
         if (block.kind == BlockKind::CodeFence) {
             const FenceInfo info = fenceInfo(block.text);
             empty = block.text.mid(info.code.start, info.code.end - info.code.start).trimmed().isEmpty()
-                && info.language.isEmpty();
+                && (info.language.isEmpty() || info.codeLines); // with the fences hidden, the language goes too
         } else if (block.kind == BlockKind::MathBlock) {
             const MathInfo info = mathInfo(block.text);
             empty = block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed().isEmpty();

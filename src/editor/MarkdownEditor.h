@@ -353,6 +353,8 @@ private:
     Pos docStart() const { return firstPos(0); }
     Pos docEnd() const { return lastPos(int(m_blocks.size()) - 1); }
     std::pair<Pos, Pos> selectionRange() const;
+    /// A range across blocks, widened to whole code blocks where it covers all their code.
+    std::pair<Pos, Pos> withHiddenFences(Pos from, Pos to) const;
 
     // Editing primitives
     void beginEdit(EditKind kind);

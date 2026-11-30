@@ -313,6 +313,16 @@ private slots:
         QTest::keyClick(field, Qt::Key_Escape);
         QCOMPARE(field->text(), QStringLiteral("rust"));
         QCOMPARE(e->markdown(), QStringLiteral("```rust\nx = 1\n```\n"));
+        // Selecting across the block takes its fences with it.
+        auto across = make(QStringLiteral("```py\nx\n```\n\npara\n\n```py\ny\n```\n"));
+        across->selectAll();
+        QCOMPARE(across->selectedMarkdown(), QStringLiteral("```py\nx\n```\n\npara\n\n```py\ny\n```"));
+        across->deleteSelection();
+        QCOMPARE(across->markdown(), QString());
+        // Backspace in an empty block turns it back into a paragraph, language and all.
+        auto empty = make(QStringLiteral("```py\n\n```\n"));
+        QTest::keyClick(empty.get(), Qt::Key_Backspace);
+        QCOMPARE(kinds(*empty), QList<BlockKind>{BlockKind::Paragraph});
         // A fence still being typed shows as typed.
         auto typing = make(QStringLiteral("```py\n"));
         typing->setCaret({0, 5});
