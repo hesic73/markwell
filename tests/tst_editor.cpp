@@ -775,6 +775,51 @@ private slots:
         editor.toggleComment();
         QVERIFY(editor.toPlainText().startsWith(QStringLiteral("<!--  -->")));
     }
+
+    void emptyAndPopulatedHeadingHeightsMatch()
+    {
+        for (const QString &themeName : EditorTheme::names()) {
+            const EditorTheme theme = EditorTheme::byName(themeName);
+            RenderContext context;
+            context.theme = &theme;
+            context.width = 700;
+            for (int level = 1; level <= 6; ++level) {
+                const QString prefix = QString(level, QLatin1Char('#')) + QLatin1Char(' ');
+                Block emptyBlock{BlockKind::Heading, prefix};
+                Block latinBlock{BlockKind::Heading, prefix + QStringLiteral("Heading Title")};
+                Block cjkBlock{BlockKind::Heading, prefix + QStringLiteral("一级标题测试")};
+
+                context.caret = int(emptyBlock.text.size());
+                const auto emptyRender = renderBlock(emptyBlock, context);
+                context.caret = int(latinBlock.text.size());
+                const auto latinRender = renderBlock(latinBlock, context);
+                context.caret = int(cjkBlock.text.size());
+                const auto cjkRender = renderBlock(cjkBlock, context);
+
+                QCOMPARE(emptyRender->height, latinRender->height);
+                QCOMPARE(emptyRender->height, cjkRender->height);
+
+                const QRectF emptyCaret = emptyRender->caretRect(int(emptyBlock.text.size()));
+                const QRectF latinCaret = latinRender->caretRect(int(latinBlock.text.size()));
+                QCOMPARE(emptyCaret.height(), latinCaret.height());
+                QCOMPARE(emptyCaret.top(), latinCaret.top());
+            }
+        }
+
+        // Interactive typing check: "# " immediately reports H1 ImFont and taller caret than plain text.
+        auto e = make();
+        const QWidget *widget = e.get();
+        const QRect plainCaret = widget->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+        type(*e, QStringLiteral("# "));
+        const QRect emptyH1Caret = widget->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+        QVERIFY(emptyH1Caret.height() > plainCaret.height());
+        const QFont imFont = widget->inputMethodQuery(Qt::ImFont).value<QFont>();
+        QCOMPARE(imFont.pixelSize(), e->theme().headingFont(1, 1.0).pixelSize());
+        type(*e, QStringLiteral("Title"));
+        const QRect filledH1Caret = widget->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+        QCOMPARE(emptyH1Caret.height(), filledH1Caret.height());
+        QCOMPARE(emptyH1Caret.top(), filledH1Caret.top());
+    }
 };
 
 QTEST_MAIN(TestEditor)

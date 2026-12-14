@@ -4241,8 +4241,14 @@ QVariant MarkdownEditor::inputMethodQuery(Qt::InputMethodQuery query) const
         return true;
     case Qt::ImCursorRectangle:
         return caretRectInViewport().toAlignedRect().translated(viewport()->pos());
-    case Qt::ImFont:
+    case Qt::ImFont: {
+        const Block cur = m_blocks.value(m_caret.block);
+        if (cur.kind == BlockKind::Heading)
+            return m_theme.headingFont(headingLevel(cur), m_zoom);
+        if (cur.kind == BlockKind::CodeFence || cur.kind == BlockKind::IndentedCode || cur.kind == BlockKind::FrontMatter)
+            return m_theme.monoFont(m_zoom);
         return m_theme.bodyFont(m_zoom);
+    }
     case Qt::ImCursorPosition:
         return m_caret.offset;
     case Qt::ImAnchorPosition:
@@ -4542,7 +4548,9 @@ void MarkdownEditor::dropEvent(QDropEvent *event)
         for (const QUrl &url : mime->urls()) {
             const QString suffix = QFileInfo(url.toLocalFile()).suffix().toLower();
             if (url.isLocalFile()
-                && (suffix == QLatin1String("md") || suffix == QLatin1String("markdown") || suffix == QLatin1String("txt")))
+                && (suffix == QLatin1String("md") || suffix == QLatin1String("markdown")
+                    || suffix == QLatin1String("mdown") || suffix == QLatin1String("mkd")
+                    || suffix == QLatin1String("mkdn") || suffix == QLatin1String("txt")))
                 documents.append(url.toLocalFile());
             else
                 others.append(url);

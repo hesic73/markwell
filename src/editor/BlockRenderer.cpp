@@ -24,8 +24,27 @@ namespace ot {
 namespace {
 
 constexpr QChar LineSeparator(0x2028);
-/// Line height of headings, by level, relative to their font size.
+/// Line height of headings, by level, relative to their font size, never
+/// shorter than the heading font's natural Latin + CJK single-line box so an
+/// empty "# " heading and one holding Latin or CJK text have identical height.
 constexpr qreal HeadingLineHeights[] = {1.2, 1.2, 1.225, 1.43, 1.4, 1.4, 1.4};
+
+qreal headingLineHeight(const QFont &font, int level)
+{
+    static QHash<QString, qreal> cache;
+    const QString key = font.key() + QLatin1Char(':') + QString::number(level);
+    if (const auto it = cache.constFind(key); it != cache.constEnd())
+        return *it;
+    QTextLayout probe(QStringLiteral("Ag\u4e2d"), font);
+    probe.beginLayout();
+    const QTextLine line = probe.createLine();
+    probe.endLayout();
+    const qreal natural = line.isValid() ? std::ceil(line.ascent() + line.descent())
+                                         : std::ceil(QFontMetricsF(font).height());
+    const qreal result = std::max(std::round(font.pixelSize() * HeadingLineHeights[level]), natural);
+    cache.insert(key, result);
+    return result;
+}
 
 /// Line height of code: the theme's multiple of the code's size, 0.9 of the text's.
 qreal codeLineHeight(const EditorTheme &theme, qreal zoom)
@@ -816,7 +835,9 @@ private:
         const QFont font = m_theme.headingFont(level, m_zoom);
         format.setFont(font);
         format.setForeground(level == 6 ? m_theme.muted : m_theme.heading);
-        m_cursor.setBlockFormat(lineFormat(std::round(font.pixelSize() * HeadingLineHeights[level])));
+        m_out.doc->setDefaultFont(font);
+        m_cursor.setBlockFormat(lineFormat(headingLineHeight(font, level)));
+        m_cursor.setBlockCharFormat(format);
         // As in Typora, the "#" marks stay hidden while editing: the level is set with Ctrl+1..6.
         inlineContent(contentMap(m_block), format);
         if (level <= m_theme.headingRuleLevels) {
@@ -1421,6 +1442,11 @@ QRectF RenderedBlock::caretRect(int source, int extra) const
     // character before the caret (or after it, at a line start) decides.
     qreal ascent = line.ascent();
     qreal descent = line.descent();
+    if (block.begin().atEnd()) {
+        const QFontMetricsF fm(doc->defaultFont());
+        ascent = fm.ascent();
+        descent = fm.descent();
+    }
     const int probe = relative > line.textStart() ? relative - 1 : relative;
     for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
         const QTextFragment fragment = it.fragment();
@@ -1586,7 +1612,7 @@ HeightEstimator::HeightEstimator(const EditorTheme &theme, qreal width, qreal zo
     m_quoteIndent = theme.quoteIndent;
     for (int level = 1; level <= 6; ++level) {
         const QFont font = theme.headingFont(level, zoom);
-        m_headingLine[level] = std::round(font.pixelSize() * HeadingLineHeights[level]);
+        m_headingLine[level] = headingLineHeight(font, level);
         m_headingChar[level] = QFontMetricsF(font).horizontalAdvance(sample) / sample.size();
         m_headingPad[level] = level <= theme.headingRuleLevels ? std::round(0.3 * font.pixelSize()) + 1 : 0;
     }
