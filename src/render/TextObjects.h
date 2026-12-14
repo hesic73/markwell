@@ -5,7 +5,7 @@
 #include <QTextCursor>
 #include <QTextFormat>
 
-namespace ot {
+namespace markwell {
 
 /// Inline objects drawn by this code rather than by Qt.
 constexpr int MathObjectType = QTextFormat::UserObject + 2;
@@ -24,4 +24,4 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
 /// Whether the LaTeX typesets without errors.
 bool mathTypesets(const QString &latex, bool display, qreal pixelSize);
 
-} // namespace ot
+} // namespace markwell

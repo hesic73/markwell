@@ -1,6 +1,6 @@
 #include "BlockBuilder.h"
 
-namespace ot {
+namespace markwell {
 
 qreal BlockBuilder::imageLength(const QString &given, qreal base) const
 {
@@ -313,7 +313,7 @@ void BlockBuilder::image(const QString &target, const QString &alt, const QStrin
         atomic(label, sourceFrom, sourceTo, note);
         return;
     }
-    const QString name = QStringLiteral("ot-image://%1").arg(++m_imageCount);
+    const QString name = QStringLiteral("markwell-image://%1").arg(++m_imageCount);
     m_out.doc->addResource(QTextDocument::ImageResource, QUrl(name), picture);
     qreal w = picture.width() / picture.devicePixelRatio();
     qreal h = picture.height() / picture.devicePixelRatio();
@@ -350,4 +350,4 @@ void BlockBuilder::image(const QString &target, const QString &alt, const QStrin
     addRun(position, 1, sourceFrom, sourceTo - sourceFrom, true);
 }
 
-} // namespace ot
+} // namespace markwell

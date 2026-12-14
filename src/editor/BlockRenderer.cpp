@@ -2,7 +2,7 @@
 
 #include "BlockBuilder.h"
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -483,4 +483,4 @@ void clearInlineCache()
     inlineCache().clear();
 }
 
-} // namespace ot
+} // namespace markwell

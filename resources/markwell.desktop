@@ -1,22 +1,22 @@
 [Desktop Entry]
 Type=Application
-Name=Open Typora
+Name=Markwell
 GenericName=Markdown Editor
 GenericName[zh_CN]=Markdown 编辑器
 Comment=A Markdown editor that shows what it means while you type
 Comment[zh_CN]=所见即所得的原生 Markdown 编辑器
-Exec=open-typora %U
-TryExec=open-typora
-Icon=open-typora
+Exec=markwell %U
+TryExec=markwell
+Icon=markwell
 Terminal=false
 StartupNotify=true
 Categories=Office;WordProcessor;TextEditor;
 MimeType=text/markdown;text/x-markdown;text/plain;
-Keywords=Markdown;Editor;Typora;LaTeX;Math;Notes;md;
-StartupWMClass=open-typora
+Keywords=Markdown;Editor;LaTeX;Math;Notes;md;
+StartupWMClass=markwell
 Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
 Name[zh_CN]=新建窗口
-Exec=open-typora
+Exec=markwell

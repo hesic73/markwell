@@ -8,7 +8,7 @@ class QLabel;
 class QLineEdit;
 class QToolButton;
 
-namespace ot {
+namespace markwell {
 
 class MarkdownEditor;
 class SourceEditor;
@@ -66,4 +66,4 @@ private:
     EditorTheme m_theme;
 };
 
-} // namespace ot
+} // namespace markwell

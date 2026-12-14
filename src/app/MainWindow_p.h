@@ -7,7 +7,7 @@
 #include <QList>
 #include <QString>
 
-namespace ot {
+namespace markwell {
 
 inline QList<MainWindow *> &openWindows()
 {
@@ -31,4 +31,4 @@ public:
     QIcon icon(const QFileInfo &info) const override { return icon(info.isDir() ? Folder : File); }
 };
 
-} // namespace ot
+} // namespace markwell

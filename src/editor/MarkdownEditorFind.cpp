@@ -3,7 +3,7 @@
 #include "MarkdownEditor_p.h"
 #include "Search.h"
 
-namespace ot {
+namespace markwell {
 
 // ---- Find -------------------------------------------------------------------------------------
 
@@ -261,4 +261,4 @@ int MarkdownEditor::lineCountOf(const QList<Block> &blocks)
     return int(serializeBlocks(blocks).count(QLatin1Char('\n'))) + 1;
 }
 
-} // namespace ot
+} // namespace markwell

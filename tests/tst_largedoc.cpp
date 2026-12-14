@@ -8,7 +8,7 @@
 #include <QScrollBar>
 #include <QTest>
 
-using namespace ot;
+using namespace markwell;
 
 namespace {
 

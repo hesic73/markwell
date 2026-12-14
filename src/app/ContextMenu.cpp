@@ -31,7 +31,7 @@
 #include <QUrl>
 #include <QWidgetAction>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -467,4 +467,4 @@ void MainWindow::saveMathAs(const QString &latex)
         alert(tr("Save Math As"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
 }
 
-} // namespace ot
+} // namespace markwell

@@ -4,7 +4,7 @@
 #include <QLabel>
 #include <QScreen>
 
-namespace ot {
+namespace markwell {
 
 WordCountPopover::WordCountPopover(QWidget *parent)
     : QFrame(parent, Qt::Popup)
@@ -95,4 +95,4 @@ void WordCountPopover::popUp(QWidget *anchor)
     show();
 }
 
-} // namespace ot
+} // namespace markwell

@@ -4,7 +4,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ot {
+namespace markwell {
 
 enum class Token { Plain, Keyword, String, Number, Comment, Title, Attribute, Added, Removed, Builtin, Operator };
 
@@ -21,4 +21,4 @@ QList<TokenSpan> highlight(const QString &code, const QString &language);
 /// Language names to offer for code blocks, sorted: those highlighted, and a few common others.
 QStringList codeLanguageNames();
 
-} // namespace ot
+} // namespace markwell

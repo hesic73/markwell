@@ -10,7 +10,7 @@
 #include <QFileDialog>
 #include <QMenuBar>
 
-namespace ot {
+namespace markwell {
 
 // ---- Menus -------------------------------------------------------------------------------
 
@@ -389,4 +389,4 @@ void MainWindow::updateParagraphChecks()
         m_actions.value(QStringLiteral("heading%1").arg(i))->setChecked(i == level);
 }
 
-} // namespace ot
+} // namespace markwell

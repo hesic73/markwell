@@ -13,7 +13,7 @@
 #include <QTextFragment>
 #include <QTest>
 
-using namespace ot;
+using namespace markwell;
 
 namespace {
 
@@ -43,7 +43,7 @@ qreal renderedImageWidth(const QString &markdown)
     context.theme = &theme;
     context.width = 600;
     context.images = &images;
-    context.baseDir = QStringLiteral(OT_TEST_DATA);
+    context.baseDir = QStringLiteral(MARKWELL_TEST_DATA);
     Block block;
     block.kind = BlockKind::Html;
     block.text = markdown;
@@ -611,7 +611,7 @@ private slots:
         context.theme = &theme;
         context.width = 600;
         context.images = &images;
-        context.baseDir = QStringLiteral(OT_TEST_DATA);
+        context.baseDir = QStringLiteral(MARKWELL_TEST_DATA);
         Block block;
         block.text = QStringLiteral("![alt text](sample.png)");
         const auto r = renderBlock(block, context);
@@ -621,7 +621,7 @@ private slots:
         QVERIFY2(std::abs((left + right) / 2 - 300) < 2, qPrintable(QStringLiteral("%1..%2").arg(left).arg(right)));
 
         auto e = make(QStringLiteral("para\n\n![alt text](sample.png)\n\nafter\n"));
-        e->setBaseDir(QStringLiteral(OT_TEST_DATA));
+        e->setBaseDir(QStringLiteral(MARKWELL_TEST_DATA));
         e->show();
         QVERIFY(QTest::qWaitForWindowExposed(e.get()));
         bool selected = false;
@@ -672,7 +672,7 @@ private slots:
     {
         // Blocks off screen stand at estimated heights; restyling a kind of
         // block must keep its estimate near what it measures, in every theme.
-        QFile file(QStringLiteral(OT_TEST_DATA "/survey.md"));
+        QFile file(QStringLiteral(MARKWELL_TEST_DATA "/survey.md"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QList<Block> blocks = blocksFromMarkdown(QString::fromUtf8(file.readAll()));
         ImageStore images;
@@ -683,7 +683,7 @@ private slots:
             context.theme = &theme;
             context.width = 700;
             context.images = &images;
-            context.baseDir = QStringLiteral(OT_TEST_DATA);
+            context.baseDir = QStringLiteral(MARKWELL_TEST_DATA);
             for (const Block &block : blocks) {
                 if (block.kind == BlockKind::MathBlock || isTableOfContents(block)
                     || block.text.contains(QLatin1String("![")) || block.text.contains(QLatin1Char('$')))
@@ -701,7 +701,7 @@ private slots:
 
     void countsOfTheSurveyDocument()
     {
-        QFile file(QStringLiteral(OT_TEST_DATA "/survey.md"));
+        QFile file(QStringLiteral(MARKWELL_TEST_DATA "/survey.md"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         auto e = make(QString::fromUtf8(file.readAll()));
         QCOMPARE(e->wordCount(), 240);

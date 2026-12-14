@@ -10,7 +10,7 @@
 #include <QPainter>
 #include <QRegularExpression>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -36,7 +36,7 @@ QString mathSvg(const QString &latex, bool display, const EditorTheme &theme, in
     if (svg.isEmpty())
         return QStringLiteral("<code class=\"math-error\">%1</code>").arg(escape(latex));
     // Scope glyph <defs> IDs per formula so multiple SVGs in one HTML page never collide.
-    const QString prefix = QStringLiteral("otm%1_g").arg(svgId);
+    const QString prefix = QStringLiteral("math%1_g").arg(svgId);
     svg.replace(QLatin1String("id=\"g"), QStringLiteral("id=\"%1").arg(prefix));
     svg.replace(QLatin1String("xlink:href=\"#g"), QStringLiteral("xlink:href=\"#%1").arg(prefix));
     const qsizetype start = svg.indexOf(QLatin1String("<svg"));
@@ -532,7 +532,7 @@ QString markdownReference()
 {
     return QStringLiteral(R"md(# Markdown Reference
 
-Open Typora shows a document as it reads. Put the caret into **anything** and its Markdown appears, so it can be changed; move away and it is formatted again.
+Markwell shows a document as it reads. Put the caret into **anything** and its Markdown appears, so it can be changed; move away and it is formatted again.
 
 ## Text
 
@@ -595,4 +595,4 @@ Start a line with `# ` for a heading, `- ` or `1. ` for a list, `> ` for a quote
 )md");
 }
 
-} // namespace ot
+} // namespace markwell

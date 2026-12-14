@@ -9,7 +9,7 @@
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
 
-namespace ot {
+namespace markwell {
 
 /// Colours Markdown syntax. Block state: 1 inside a code fence, 2 inside a math block.
 class MarkdownHighlighter : public QSyntaxHighlighter
@@ -304,7 +304,7 @@ void SourceEditor::setCaretOffset(int offset)
 
 QRegularExpression SourceEditor::searchExpression() const
 {
-    return ot::searchExpression(m_search, m_caseSensitive, m_wholeWord, m_regex);
+    return markwell::searchExpression(m_search, m_caseSensitive, m_wholeWord, m_regex);
 }
 
 void SourceEditor::setSearch(const QString &text, bool caseSensitive, bool wholeWord, bool regex)
@@ -526,4 +526,4 @@ void SourceEditor::removeLink()
     }
 }
 
-} // namespace ot
+} // namespace markwell

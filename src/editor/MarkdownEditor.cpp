@@ -6,7 +6,7 @@
 
 #include <QScrollBar>
 
-namespace ot {
+namespace markwell {
 
 MarkdownEditor::MarkdownEditor(QWidget *parent)
     : QAbstractScrollArea(parent)
@@ -456,4 +456,4 @@ void MarkdownEditor::moveCaret(Pos to, bool extend)
     updateCaret();
 }
 
-} // namespace ot
+} // namespace markwell

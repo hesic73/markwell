@@ -26,7 +26,7 @@
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -623,7 +623,7 @@ QString MainWindow::savePastedImage(const QImage &image)
     if (folder.isEmpty() && !m_path.isEmpty())
         folder = QDir(QFileInfo(m_path).absolutePath()).filePath(QStringLiteral("assets"));
     if (folder.isEmpty())
-        folder = QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath(QStringLiteral("open-typora"));
+        folder = QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath(QStringLiteral("markwell"));
     QDir().mkpath(folder);
     const QString name = QStringLiteral("image-%1.png").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddHHmmsszzz")));
     const QString path = QDir(folder).filePath(name);
@@ -687,7 +687,7 @@ bool MainWindow::exportTo(const QString &format, const QString &path)
         QPdfWriter writer(path);
         writer.setResolution(300);
         writer.setTitle(title);
-        writer.setCreator(QStringLiteral("Open Typora"));
+        writer.setCreator(QStringLiteral("Markwell"));
         writer.setAuthor(settings.text(pref::PdfAuthor));
         static const QHash<QString, QPageSize::PageSizeId> papers = {
             {QStringLiteral("A3"), QPageSize::A3},         {QStringLiteral("A4"), QPageSize::A4},
@@ -760,4 +760,4 @@ void MainWindow::print()
     printDocument(m_editor, &printer, EditorTheme::byName(m_theme.dark ? QStringLiteral("Github") : m_theme.name));
 }
 
-} // namespace ot
+} // namespace markwell

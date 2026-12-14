@@ -33,12 +33,12 @@ int main(int argc, char *argv[])
     }
 
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("open-typora"));
-    QApplication::setApplicationDisplayName(QStringLiteral("Open Typora"));
-    QApplication::setOrganizationName(QStringLiteral("open-typora"));
-    QApplication::setApplicationVersion(QStringLiteral(OT_VERSION));
-    QApplication::setDesktopFileName(QStringLiteral("open-typora"));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/open-typora.svg")));
+    QApplication::setApplicationName(QStringLiteral("markwell"));
+    QApplication::setApplicationDisplayName(QStringLiteral("Markwell"));
+    QApplication::setOrganizationName(QStringLiteral("markwell"));
+    QApplication::setApplicationVersion(QStringLiteral(MARKWELL_VERSION));
+    QApplication::setDesktopFileName(QStringLiteral("markwell"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/markwell.svg")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("A live-preview Markdown editor."));
@@ -47,16 +47,16 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Markdown files or a folder to open."));
     parser.process(app);
 
-    ot::math::requireFont();
+    markwell::math::requireFont();
 
     const QStringList paths = parser.positionalArguments();
     if (paths.isEmpty()) {
-        auto *window = new ot::MainWindow;
+        auto *window = new markwell::MainWindow;
         window->restoreOnLaunch();
         window->show();
     } else {
         for (const QString &path : paths) {
-            auto *window = new ot::MainWindow;
+            auto *window = new markwell::MainWindow;
             window->openPath(path);
             window->show();
         }

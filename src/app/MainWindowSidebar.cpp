@@ -19,7 +19,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ot {
+namespace markwell {
 
 // ---- Sidebar and footer -----------------------------------------------------------------------
 
@@ -639,4 +639,4 @@ void MainWindow::updateCounts()
         m_wordCount->setCounts(counts());
 }
 
-} // namespace ot
+} // namespace markwell

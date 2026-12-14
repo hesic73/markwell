@@ -7,7 +7,7 @@
 
 class QNetworkAccessManager;
 
-namespace ot {
+namespace markwell {
 
 /// Pictures the document shows. Files are read when first asked for; pictures
 /// on the web are fetched in the background and announced with imageReady().
@@ -42,4 +42,4 @@ private:
     QNetworkAccessManager *m_network = nullptr;
 };
 
-} // namespace ot
+} // namespace markwell

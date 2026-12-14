@@ -1,6 +1,6 @@
 #include "BlockBuilder.h"
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -591,4 +591,4 @@ void BlockBuilder::html()
     inlineNodes(map, nodes, bodyFormat(), -1);
 }
 
-} // namespace ot
+} // namespace markwell

@@ -9,7 +9,7 @@
 #include <QPixmap>
 #include <QSvgRenderer>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -141,4 +141,4 @@ QString cachedSvg(const QString &name, const QString &svg)
     return path;
 }
 
-} // namespace ot
+} // namespace markwell

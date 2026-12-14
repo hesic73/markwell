@@ -4,7 +4,7 @@
 #include <QRegularExpression>
 #include <QString>
 
-namespace ot {
+namespace markwell {
 
 QRegularExpression searchExpression(const QString &text, bool caseSensitive, bool wholeWord, bool regex);
 
@@ -19,4 +19,4 @@ QString replacementFor(const QRegularExpressionMatch &match, const QString &repl
 QString replaceMatches(QString text, const QList<QRegularExpressionMatch> &matches, const QString &replacement,
                        bool regex);
 
-} // namespace ot
+} // namespace markwell

@@ -11,11 +11,11 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
-constexpr char CurrentProperty[] = "otInWindowDialog";
+constexpr char CurrentProperty[] = "inWindowDialog";
 
 /// Dims the window under the card.
 class Shade : public QWidget
@@ -225,4 +225,4 @@ void InWindowDialog::keyPressEvent(QKeyEvent *event)
     QFrame::keyPressEvent(event);
 }
 
-} // namespace ot
+} // namespace markwell

@@ -9,7 +9,7 @@
 
 class QSpinBox;
 
-namespace ot {
+namespace markwell {
 
 // Small widgets the editor shows over the document, next to the block being
 // edited: the language of a code block, and a table's tools.
@@ -115,4 +115,4 @@ private:
     QSpinBox *m_rowBox = nullptr;
 };
 
-} // namespace ot
+} // namespace markwell

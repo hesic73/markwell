@@ -24,7 +24,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class QFileSystemWatcher;
 
-namespace ot {
+namespace markwell {
 
 class FileTree;
 class FindBar;
@@ -219,4 +219,4 @@ private:
     bool m_sidebarBeforeSource = true;
 };
 
-} // namespace ot
+} // namespace markwell

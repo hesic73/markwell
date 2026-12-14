@@ -5,7 +5,7 @@
 
 class QMenu;
 
-namespace ot {
+namespace markwell {
 
 /// Menus drawn: no mnemonic underlines, a light panel
 /// with rounded corners and a soft shadow, roomy rows, grey shortcuts. Menus
@@ -52,4 +52,4 @@ private:
     MenuStyle();
 };
 
-} // namespace ot
+} // namespace markwell

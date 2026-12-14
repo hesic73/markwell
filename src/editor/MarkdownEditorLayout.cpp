@@ -8,7 +8,7 @@
 #include <QScrollBar>
 #include <QTextBlock>
 
-namespace ot {
+namespace markwell {
 
 // ---- Layout --------------------------------------------------------------------
 
@@ -715,4 +715,4 @@ void MarkdownEditor::updateCaret()
         im->update(Qt::ImCursorRectangle);
 }
 
-} // namespace ot
+} // namespace markwell

@@ -4,7 +4,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ot {
+namespace markwell {
 
 // The document is a list of blocks, each holding the exact Markdown source it
 // was read from. Editing changes a block's source; the block is then parsed
@@ -149,4 +149,4 @@ bool isBlankLine(QStringView line);
 
 QString kindName(BlockKind kind);
 
-} // namespace ot
+} // namespace markwell

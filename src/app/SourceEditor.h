@@ -6,7 +6,7 @@
 
 class QPaintEvent;
 
-namespace ot {
+namespace markwell {
 
 class LineNumberArea;
 class MarkdownHighlighter;
@@ -68,4 +68,4 @@ private:
     bool m_regex = false;
 };
 
-} // namespace ot
+} // namespace markwell

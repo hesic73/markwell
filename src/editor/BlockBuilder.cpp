@@ -1,6 +1,6 @@
 #include "BlockBuilder.h"
 
-namespace ot {
+namespace markwell {
 
 BlockBuilder::BlockBuilder(RenderedBlock &out, const Block &block, const RenderContext &context)
     : m_out(out)
@@ -257,4 +257,4 @@ bool BlockBuilder::math(const QString &latex, bool display, const QTextCharForma
     return true;
 }
 
-} // namespace ot
+} // namespace markwell

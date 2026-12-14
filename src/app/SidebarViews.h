@@ -4,7 +4,7 @@
 #include <QTreeView>
 #include <QTreeWidget>
 
-namespace ot {
+namespace markwell {
 
 /// Colours of the sidebar's lists, from the theme.
 struct SidebarColors {
@@ -53,4 +53,4 @@ private:
     bool m_collapsible = false;
 };
 
-} // namespace ot
+} // namespace markwell

@@ -6,7 +6,7 @@
 
 class QGridLayout;
 
-namespace ot {
+namespace markwell {
 
 /// The word count popover: the document's minutes of reading, lines,
 /// words and characters, and the words and characters of the selection.
@@ -41,4 +41,4 @@ private:
     EditorTheme m_theme;
 };
 
-} // namespace ot
+} // namespace markwell

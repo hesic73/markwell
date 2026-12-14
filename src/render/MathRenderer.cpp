@@ -15,7 +15,7 @@
 #include <memory>
 #include <string>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -41,7 +41,7 @@ QString resolveMathFont()
     const QStringList candidates = {
         qEnvironmentVariable("MATHSET_FONTS"),
         qEnvironmentVariable("MATHSET_MATH_FONT"),
-        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/open-typora/fonts"),
+        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/markwell/fonts"),
 #ifdef MATHSET_INSTALL_FONTS
         QStringLiteral(MATHSET_INSTALL_FONTS),
 #endif
@@ -361,4 +361,4 @@ void clearCache()
 
 } // namespace math
 
-} // namespace ot
+} // namespace markwell

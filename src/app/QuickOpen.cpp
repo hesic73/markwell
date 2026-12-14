@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -304,4 +304,4 @@ void QuickOpenPopup::keyPressEvent(QKeyEvent *event)
     QFrame::keyPressEvent(event);
 }
 
-} // namespace ot
+} // namespace markwell

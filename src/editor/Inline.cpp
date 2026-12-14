@@ -3,7 +3,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -786,4 +786,4 @@ QString htmlAttribute(const QString &tag, const QString &name)
     return {};
 }
 
-} // namespace ot
+} // namespace markwell

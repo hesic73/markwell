@@ -7,7 +7,7 @@
 #include <QPainterPath>
 #include <QScrollBar>
 
-namespace ot {
+namespace markwell {
 
 // ---- Printing -------------------------------------------------------------------------------------
 
@@ -307,4 +307,4 @@ void MarkdownEditor::resizeEvent(QResizeEvent *event)
     relayout();
 }
 
-} // namespace ot
+} // namespace markwell

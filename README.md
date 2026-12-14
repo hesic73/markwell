@@ -1,4 +1,4 @@
-# Open Typora
+# Markwell
 
 A live-preview Markdown editor, written in C++23 with Qt 6 Widgets.
 The document is shown as it reads. Put the caret into a construct and only its
@@ -17,7 +17,7 @@ C++23 compiler.
 ```sh
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
-./build-release/open-typora [file.md | folder]
+./build-release/markwell [file.md | folder]
 ```
 
 For a Qt that is not installed system-wide, add
@@ -32,7 +32,7 @@ Markdown MIME association and math fonts):
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
 cpack --config build-release/CPackConfig.cmake -B build-release -G DEB
-sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
+sudo apt install ./build-release/markwell_0.1.0_amd64.deb
 ```
 
 ## What it does
@@ -64,7 +64,7 @@ sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
   content width, the PDF page, or the HTML content width). `MATHSET_FONTS` may
   name the math font file or a directory that
   contains `latinmodern-math.otf`; `MATHSET_MATH_FONT` names the file and is
-  also read by the library. An installed copy is `share/open-typora/fonts`.
+  also read by the library. An installed copy is `share/markwell/fonts`.
 - **Pictures** from files (relative to the document), from the web (fetched in
   the background) and `data:` URLs. Pasting a picture saves it to `assets/`
   next to the document; dropping or pasting picture files links them.

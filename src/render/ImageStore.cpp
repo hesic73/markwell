@@ -9,7 +9,7 @@
 #include <QNetworkRequest>
 #include <QUrl>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -110,7 +110,7 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
             request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
             request.setTransferTimeout(DownloadTimeoutMs);
             request.setHeader(QNetworkRequest::UserAgentHeader,
-                              QStringLiteral("OpenTypora/") + QCoreApplication::applicationVersion());
+                              QStringLiteral("Markwell/") + QCoreApplication::applicationVersion());
             QNetworkReply *reply = network()->get(request);
             connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received) {
                 if (received > MaxDownloadBytes)
@@ -159,4 +159,4 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
     return keep(key, image);
 }
 
-} // namespace ot
+} // namespace markwell

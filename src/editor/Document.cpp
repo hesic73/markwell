@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <atomic>
 
-namespace ot {
+namespace markwell {
 
 quint64 Block::nextRevision()
 {
@@ -883,4 +883,4 @@ QString kindName(BlockKind kind)
     return {};
 }
 
-} // namespace ot
+} // namespace markwell

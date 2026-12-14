@@ -13,7 +13,7 @@
 
 #include <memory>
 
-namespace ot {
+namespace markwell {
 
 class ImageStore;
 
@@ -154,4 +154,4 @@ QString revealKey(const Block &block, int caret, const LinkReferences *reference
 QList<InlineNode> cachedInline(const QString &text, const LinkReferences *references);
 void clearInlineCache();
 
-} // namespace ot
+} // namespace markwell

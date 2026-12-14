@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QVariant>
 
-namespace ot {
+namespace markwell {
 
 /// The keys of every preference, as stored with QSettings.
 namespace pref {
@@ -111,4 +111,4 @@ private:
     Settings() = default;
 };
 
-} // namespace ot
+} // namespace markwell

@@ -4,7 +4,7 @@
 #include <QIcon>
 #include <QString>
 
-namespace ot {
+namespace markwell {
 
 /// Line icons for the context menu's buttons (bold, italic, code, link, quote,
 /// ordered, bullets, task, cut, copy, paste, delete, outdent, indent) and the
@@ -15,4 +15,4 @@ QIcon menuIcon(const QString &name, const QColor &color, int size = 16);
 /// sheets, which take images by file name.
 QString cachedSvg(const QString &name, const QString &svg);
 
-} // namespace ot
+} // namespace markwell

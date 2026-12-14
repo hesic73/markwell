@@ -12,7 +12,7 @@
 
 class QPainter;
 
-namespace ot {
+namespace markwell {
 
 /// Document-wide label name → displayed tag text (e.g. "eq:euler" → "1" or "3.1").
 using MathLabels = QHash<QString, QString>;
@@ -130,6 +130,6 @@ void clearCache();
 
 } // namespace math
 
-} // namespace ot
+} // namespace markwell
 
-Q_DECLARE_METATYPE(std::shared_ptr<const ot::Formula>)
+Q_DECLARE_METATYPE(std::shared_ptr<const markwell::Formula>)

@@ -11,7 +11,7 @@
 #include <QScrollBar>
 #include <QTextBlock>
 
-namespace ot {
+namespace markwell {
 
 // ---- Input --------------------------------------------------------------------------------------------
 
@@ -530,4 +530,4 @@ void MarkdownEditor::dropEvent(QDropEvent *event)
     setFocus();
 }
 
-} // namespace ot
+} // namespace markwell

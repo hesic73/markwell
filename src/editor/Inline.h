@@ -4,7 +4,7 @@
 #include <QList>
 #include <QString>
 
-namespace ot {
+namespace markwell {
 
 enum class InlineType {
     Text,
@@ -61,4 +61,4 @@ QString decodeEntity(const QString &entity);
 /// The value of an attribute in an HTML tag, empty when absent.
 QString htmlAttribute(const QString &tag, const QString &name);
 
-} // namespace ot
+} // namespace markwell

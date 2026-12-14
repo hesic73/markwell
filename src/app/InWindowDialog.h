@@ -8,7 +8,7 @@ class QHBoxLayout;
 class QPushButton;
 class QVBoxLayout;
 
-namespace ot {
+namespace markwell {
 
 /// A dialog drawn inside the window: the window dims and a
 /// card with a title, some content and a row of buttons appears near its
@@ -60,4 +60,4 @@ private:
     bool m_hasCancel = false;
 };
 
-} // namespace ot
+} // namespace markwell

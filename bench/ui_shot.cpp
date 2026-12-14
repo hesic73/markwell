@@ -1,5 +1,5 @@
 // Grabs the window and its popovers offscreen, for a visual check.
-//   QT_QPA_PLATFORM=offscreen build/bench/ot-ui-shot OUTDIR FILE.md THEME WHAT
+//   QT_QPA_PLATFORM=offscreen build/bench/markwell-ui-shot OUTDIR FILE.md THEME WHAT
 // WHAT: window, source, menu-file, menu-edit, menu-paragraph, menu-format,
 //       menu-view, quick, count, prefs, context
 
@@ -61,18 +61,18 @@ int main(int argc, char **argv)
     QDir().mkpath(outDir);
 
     QStandardPaths::setTestModeEnabled(true);
-    QCoreApplication::setOrganizationName(QStringLiteral("open-typora-shots"));
+    QCoreApplication::setOrganizationName(QStringLiteral("markwell-shots"));
     QCoreApplication::setApplicationName(QStringLiteral("ui-shot"));
     QSettings().clear();
-    ot::Settings::instance().setValue(ot::pref::Theme, theme);
-    ot::Settings::instance().setValue(ot::pref::Sidebar, true);
-    ot::Settings::instance().setValue(ot::pref::SidebarOutline, what == QLatin1String("outline"));
+    markwell::Settings::instance().setValue(markwell::pref::Theme, theme);
+    markwell::Settings::instance().setValue(markwell::pref::Sidebar, true);
+    markwell::Settings::instance().setValue(markwell::pref::SidebarOutline, what == QLatin1String("outline"));
 
     QFile source(file);
     if (!source.open(QIODevice::ReadOnly))
         return 1;
 
-    ot::MainWindow window;
+    markwell::MainWindow window;
     window.resize(1100, 860);
     window.show();
     window.openFile(file);

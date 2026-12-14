@@ -3,7 +3,7 @@
 #include <QHeaderView>
 #include <QPainter>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -137,4 +137,4 @@ void OutlineTree::drawBranches(QPainter *painter, const QRect &rect, const QMode
     painter->restore();
 }
 
-} // namespace ot
+} // namespace markwell

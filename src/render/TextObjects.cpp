@@ -15,7 +15,7 @@
 
 #include <algorithm>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -198,6 +198,6 @@ bool insertMath(QTextCursor &cursor, const QString &latex, bool display, const Q
     return true;
 }
 
-} // namespace ot
+} // namespace markwell
 
 #include "TextObjects.moc"

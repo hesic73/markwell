@@ -6,7 +6,7 @@
 #include <QClipboard>
 #include <QScrollBar>
 
-namespace ot {
+namespace markwell {
 
 // ---- Format commands -------------------------------------------------------------------
 
@@ -785,4 +785,4 @@ int MarkdownEditor::selectionWordCount() const
     return wordCountOf(blocksFromMarkdown(selectedMarkdown()));
 }
 
-} // namespace ot
+} // namespace markwell

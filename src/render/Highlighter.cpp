@@ -4,7 +4,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -473,4 +473,4 @@ QStringList codeLanguageNames()
     return names;
 }
 
-} // namespace ot
+} // namespace markwell

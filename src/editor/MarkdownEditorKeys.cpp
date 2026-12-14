@@ -2,7 +2,7 @@
 
 #include "MarkdownEditor_p.h"
 
-namespace ot {
+namespace markwell {
 
 void MarkdownEditor::backspace(bool word)
 {
@@ -571,4 +571,4 @@ void MarkdownEditor::tab(bool backwards)
     }
 }
 
-} // namespace ot
+} // namespace markwell

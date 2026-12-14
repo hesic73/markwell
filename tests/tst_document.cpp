@@ -3,7 +3,7 @@
 
 #include <QTest>
 
-using namespace ot;
+using namespace markwell;
 
 class TestDocument : public QObject
 {

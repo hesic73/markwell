@@ -2,7 +2,7 @@
 
 #include <QSettings>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -140,4 +140,4 @@ void Settings::resetNotices()
     settings.remove(QString());
 }
 
-} // namespace ot
+} // namespace markwell

@@ -19,7 +19,7 @@
 
 #include <cmath>
 
-using namespace ot;
+using namespace markwell;
 
 namespace {
 
@@ -275,9 +275,9 @@ private slots:
         // Must emit inline SVGs with unique per-formula glyph IDs.
         QVERIFY(html.contains(QLatin1String("<svg style=\"vertical-align:-")));
         QVERIFY(html.contains(QLatin1String("<svg style=\"display:block;margin:0 auto;\"")));
-        QVERIFY(html.contains(QLatin1String("id=\"otm1_g")));
-        QVERIFY(html.contains(QLatin1String("id=\"otm2_g")));
-        QVERIFY(html.contains(QLatin1String("id=\"otm3_g")));
+        QVERIFY(html.contains(QLatin1String("id=\"math1_g")));
+        QVERIFY(html.contains(QLatin1String("id=\"math2_g")));
+        QVERIFY(html.contains(QLatin1String("id=\"math3_g")));
         // Dark theme text colour applied to SVG paths (not hardcoded black).
         QVERIFY(html.contains(QStringLiteral("fill=\"%1\"").arg(dark.text.name())));
         // Fatal macro bomb falls back to math-error code block.
@@ -729,7 +729,7 @@ private slots:
             QVERIFY2(f && !f->hasErrors() && !f->hasFatalError() && f->width() > 0, qPrintable(src));
         }
 
-        QFile file(QStringLiteral(OT_TEST_DATA "/math-showcase.md"));
+        QFile file(QStringLiteral(MARKWELL_TEST_DATA "/math-showcase.md"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         int mathBlocks = 0;
         for (const Block &block : blocksFromMarkdown(QString::fromUtf8(file.readAll()))) {

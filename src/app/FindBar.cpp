@@ -13,7 +13,7 @@
 #include <QTextBlock>
 #include <QToolButton>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -364,4 +364,4 @@ void FindBar::keyPressEvent(QKeyEvent *event)
     QWidget::keyPressEvent(event);
 }
 
-} // namespace ot
+} // namespace markwell

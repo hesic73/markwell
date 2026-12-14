@@ -22,7 +22,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -635,4 +635,4 @@ void PreferencesPage::build()
     }
 }
 
-} // namespace ot
+} // namespace markwell

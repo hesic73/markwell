@@ -9,7 +9,7 @@
 class QLineEdit;
 class QListWidget;
 
-namespace ot {
+namespace markwell {
 
 /// One file Quick Open can offer: a recent file, or one from the open folder.
 struct QuickOpenCandidate {
@@ -65,4 +65,4 @@ private:
     QListWidget *m_list = nullptr;
 };
 
-} // namespace ot
+} // namespace markwell

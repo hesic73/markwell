@@ -1,7 +1,7 @@
 // Renders a Markdown file in the editor and saves a picture of it, for
 // comparing looks without a desktop. Not a test:
 //
-//   QT_QPA_PLATFORM=offscreen build/bench/ot-shot FILE.md OUT.png [options]
+//   QT_QPA_PLATFORM=offscreen build/bench/markwell-shot FILE.md OUT.png [options]
 //
 // Options: --theme NAME, --size WxH, --top BLOCK (scroll so the block is at
 // the top), --caret BLOCK:OFFSET (put the caret there, with focus),
@@ -65,9 +65,9 @@ int main(int argc, char **argv)
 
     QWidget window;
     window.resize(size);
-    ot::MarkdownEditor editor(&window);
+    markwell::MarkdownEditor editor(&window);
     editor.resize(size);
-    editor.setTheme(ot::EditorTheme::byName(theme));
+    editor.setTheme(markwell::EditorTheme::byName(theme));
     editor.setAutoNumberMath(numberMath);
     if (zoom > 0)
         editor.setZoom(zoom);
@@ -77,12 +77,12 @@ int main(int argc, char **argv)
     app.processEvents();
     if (caretBlock >= 0) {
         editor.setFocus();
-        editor.setCaret(ot::Pos{caretBlock, caretOffset});
+        editor.setCaret(markwell::Pos{caretBlock, caretOffset});
     }
     if (top >= 0)
         editor.goToBlock(top);
     if (caretBlock >= 0)
-        editor.setCaret(ot::Pos{caretBlock, caretOffset});
+        editor.setCaret(markwell::Pos{caretBlock, caretOffset});
     if (unfocused)
         editor.clearFocus();
     for (int i = 0; i < 5; ++i)

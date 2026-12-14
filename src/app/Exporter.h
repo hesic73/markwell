@@ -7,7 +7,7 @@
 
 class QPagedPaintDevice;
 
-namespace ot {
+namespace markwell {
 
 class MarkdownEditor;
 
@@ -54,4 +54,4 @@ QString expandPageText(const QString &text, const PrintOptions &options, int pag
 /// A document that shows the Markdown this editor understands.
 QString markdownReference();
 
-} // namespace ot
+} // namespace markwell

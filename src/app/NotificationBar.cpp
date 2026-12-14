@@ -9,7 +9,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ot {
+namespace markwell {
 
 NotificationBar::NotificationBar(QWidget *parent)
     : QWidget(parent)
@@ -121,4 +121,4 @@ QString NotificationBar::title() const
     return isHidden() ? QString() : m_title->text();
 }
 
-} // namespace ot
+} // namespace markwell

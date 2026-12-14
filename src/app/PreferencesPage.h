@@ -15,7 +15,7 @@ class QListWidget;
 class QStackedWidget;
 class QVBoxLayout;
 
-namespace ot {
+namespace markwell {
 
 /// Preferences: a page that takes the place of the document, with a
 /// header and close button, a searchable list of panes on the left and the
@@ -82,4 +82,4 @@ private:
     EditorTheme m_theme;
 };
 
-} // namespace ot
+} // namespace markwell

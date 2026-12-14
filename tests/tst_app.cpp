@@ -35,7 +35,7 @@
 #include <QStandardPaths>
 #include <QTest>
 
-using namespace ot;
+using namespace markwell;
 
 namespace {
 
@@ -69,7 +69,7 @@ private slots:
     {
         // Never touch the user's own settings.
         QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName(QStringLiteral("open-typora-tests"));
+        QCoreApplication::setOrganizationName(QStringLiteral("markwell-tests"));
         QCoreApplication::setApplicationName(QStringLiteral("tst_app"));
         QSettings().clear();
         QVERIFY(QSettings().fileName().contains(QLatin1String("qttest")));
@@ -635,7 +635,7 @@ private slots:
         // can fail. The real location is the desktop's trash.
         const bool testMode = QStandardPaths::isTestModeEnabled();
         QStandardPaths::setTestModeEnabled(false);
-        const QString folder = QDir::home().filePath(QStringLiteral(".cache/open-typora-tests"));
+        const QString folder = QDir::home().filePath(QStringLiteral(".cache/markwell-tests"));
         QDir().mkpath(folder);
         const QString path = QDir(folder).filePath(QStringLiteral("gone.md"));
         writeFile(path, QStringLiteral("x\n"));

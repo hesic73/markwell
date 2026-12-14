@@ -2,7 +2,7 @@
 
 #include <QFontDatabase>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -304,4 +304,4 @@ EditorTheme EditorTheme::byName(const QString &name)
     return github();
 }
 
-} // namespace ot
+} // namespace markwell

@@ -25,7 +25,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -459,7 +459,7 @@ void MainWindow::updateTitle()
     const bool modified = isSourceMode() ? m_source->document()->isModified() || m_editor->isModified()
                                          : m_editor->isModified();
     const QString name = m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).fileName();
-    setWindowTitle(QStringLiteral("%1%2 - Open Typora").arg(name, modified ? QStringLiteral("•") : QString()));
+    setWindowTitle(QStringLiteral("%1%2 - Markwell").arg(name, modified ? QStringLiteral("•") : QString()));
     setWindowFilePath(m_path);
     setWindowModified(modified);
 }
@@ -592,4 +592,4 @@ void MainWindow::closeEvent(QCloseEvent *event)
     event->accept();
 }
 
-} // namespace ot
+} // namespace markwell

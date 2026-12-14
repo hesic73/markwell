@@ -2,7 +2,7 @@
 // scrolling and jumping around. Not a test; run it by hand:
 //
 //   python3 bench/gen.py 5000 /tmp/huge.md
-//   QT_QPA_PLATFORM=offscreen build/bench/ot-bench /tmp/huge.md
+//   QT_QPA_PLATFORM=offscreen build/bench/markwell-bench /tmp/huge.md
 //
 // Every step ends with the events it caused processed, the repaint included.
 
@@ -61,7 +61,7 @@ int main(int argc, char **argv)
     }
     const QString markdown = QString::fromUtf8(file.readAll());
 
-    ot::MarkdownEditor editor;
+    markwell::MarkdownEditor editor;
     editor.setAutoNumberMath(numberMath);
     editor.resize(1000, 800);
     editor.show();
@@ -75,7 +75,7 @@ int main(int argc, char **argv)
     std::printf("blocks:                  %lld\n", qlonglong(editor.blocks().size()));
     std::printf("open + paint:            %lld ms\n", timer.elapsed());
 
-    editor.setCaret(ot::Pos{int(editor.blocks().size() / 2), 0});
+    editor.setCaret(markwell::Pos{int(editor.blocks().size() / 2), 0});
     app.processEvents();
     constexpr int Keys = 20;
     timer.restart();

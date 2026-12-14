@@ -21,7 +21,7 @@
 #include <functional>
 #include <limits>
 
-namespace ot {
+namespace markwell {
 
 inline constexpr QChar LineSeparator(0x2028);
 /// Line height of headings, by level, relative to their font size, never
@@ -178,4 +178,4 @@ private:
     void addBoxes(const Box &box);
 };
 
-} // namespace ot
+} // namespace markwell

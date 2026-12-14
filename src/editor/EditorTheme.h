@@ -5,7 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ot {
+namespace markwell {
 
 /// How the document looks.
 struct EditorTheme {
@@ -103,4 +103,4 @@ struct EditorTheme {
     static EditorTheme byName(const QString &name);
 };
 
-} // namespace ot
+} // namespace markwell

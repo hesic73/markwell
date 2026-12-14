@@ -1,6 +1,6 @@
 #include "Search.h"
 
-namespace ot {
+namespace markwell {
 
 QRegularExpression searchExpression(const QString &text, bool caseSensitive, bool wholeWord, bool regex)
 {
@@ -51,4 +51,4 @@ QString replaceMatches(QString text, const QList<QRegularExpressionMatch> &match
     return text;
 }
 
-} // namespace ot
+} // namespace markwell

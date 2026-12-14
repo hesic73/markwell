@@ -7,7 +7,7 @@
 #include <QDir>
 #include <QMimeData>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -531,4 +531,4 @@ void MarkdownEditor::redo()
     restore(state);
 }
 
-} // namespace ot
+} // namespace markwell

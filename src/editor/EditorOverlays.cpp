@@ -14,7 +14,7 @@
 
 #include <cmath>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
@@ -279,7 +279,7 @@ TableSizePopup::TableSizePopup(int rows, int columns, const EditorTheme &theme, 
     setMouseTracking(true);
     setAttribute(Qt::WA_TranslucentBackground, false);
     const QColor border = theme.dark ? theme.border.lighter(160) : QColor(0xdd, 0xdd, 0xdd);
-    setStyleSheet(QStringLiteral("TableSizePopup, ot--TableSizePopup { background: %1; border: 1px solid %2; }"
+    setStyleSheet(QStringLiteral("TableSizePopup, markwell--TableSizePopup { background: %1; border: 1px solid %2; }"
                                  "QSpinBox { background: %1; color: %3; border: 1px solid %2; }"
                                  "QLabel { color: %3; }")
                       .arg(theme.background.name(), border.name(), theme.text.name()));
@@ -394,4 +394,4 @@ void TableSizePopup::leaveEvent(QEvent *)
     update();
 }
 
-} // namespace ot
+} // namespace markwell

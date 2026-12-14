@@ -7,7 +7,7 @@
 #include <QMenu>
 #include <QMimeData>
 
-namespace ot {
+namespace markwell {
 
 // ---- Tables ---------------------------------------------------------------------------------
 
@@ -305,4 +305,4 @@ void MarkdownEditor::copyTable()
     QApplication::clipboard()->setMimeData(mime);
 }
 
-} // namespace ot
+} // namespace markwell

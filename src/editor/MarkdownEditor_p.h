@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ot {
+namespace markwell {
 
 inline bool isTextKind(BlockKind kind)
 {
@@ -152,4 +152,4 @@ inline bool isCjk(QChar c)
     return (u >= 0x3040 && u <= 0xabff) || (u >= 0xd7a4 && u <= 0xfaff && !c.isSurrogate());
 }
 
-} // namespace ot
+} // namespace markwell

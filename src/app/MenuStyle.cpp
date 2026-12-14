@@ -8,11 +8,11 @@
 #include <QPainterPath>
 #include <QStyleOptionMenuItem>
 
-namespace ot {
+namespace markwell {
 
 namespace {
 
-constexpr char ContextProperty[] = "otContextMenu";
+constexpr char ContextProperty[] = "contextMenu";
 
 MenuStyle::Colors &currentColors()
 {
@@ -302,4 +302,4 @@ void MenuStyle::drawControl(ControlElement element, const QStyleOption *option, 
     painter->restore();
 }
 
-} // namespace ot
+} // namespace markwell

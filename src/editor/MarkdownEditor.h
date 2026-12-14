@@ -17,7 +17,7 @@
 class QMenu;
 class QMimeData;
 
-namespace ot {
+namespace markwell {
 
 class CodeLanguageField;
 class ImageStore;
@@ -517,4 +517,4 @@ private:
     bool m_reveal = true;
 };
 
-} // namespace ot
+} // namespace markwell

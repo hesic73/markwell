@@ -12,7 +12,7 @@ class QHBoxLayout;
 class QLabel;
 class QToolButton;
 
-namespace ot {
+namespace markwell {
 
 /// An in-window notice under the menu bar: a bell, a message with a
 /// line of detail, optional actions, "Do not show again" and Dismiss.
@@ -50,4 +50,4 @@ private:
     EditorTheme m_theme;
 };
 
-} // namespace ot
+} // namespace markwell
