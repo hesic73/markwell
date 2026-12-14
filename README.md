@@ -25,6 +25,16 @@ For a Qt that is not installed system-wide, add
 `cmake --install build-release --prefix ~/.local` installs the program, its
 desktop entry and the math fonts.
 
+To build a Debian/Ubuntu `.deb` package (including the `.desktop` entry, icon,
+Markdown MIME association and math fonts):
+
+```sh
+cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release
+cpack --config build-release/CPackConfig.cmake -B build-release -G DEB
+sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
+```
+
 ## What it does
 
 - **Live preview editing.** Headings, emphasis, strike, ==highlight==, code,

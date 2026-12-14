@@ -2,10 +2,21 @@
 Type=Application
 Name=Open Typora
 GenericName=Markdown Editor
+GenericName[zh_CN]=Markdown 编辑器
 Comment=A Markdown editor that shows what it means while you type
-Exec=open-typora %F
+Comment[zh_CN]=所见即所得的原生 Markdown 编辑器
+Exec=open-typora %U
+TryExec=open-typora
 Icon=open-typora
 Terminal=false
-Categories=Office;TextEditor;Utility;
+StartupNotify=true
+Categories=Office;WordProcessor;TextEditor;
 MimeType=text/markdown;text/x-markdown;text/plain;
+Keywords=Markdown;Editor;Typora;LaTeX;Math;Notes;md;
 StartupWMClass=open-typora
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[zh_CN]=新建窗口
+Exec=open-typora

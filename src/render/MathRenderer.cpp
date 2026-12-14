@@ -42,6 +42,9 @@ QString resolveMathFont()
         qEnvironmentVariable("MATHSET_FONTS"),
         qEnvironmentVariable("MATHSET_MATH_FONT"),
         QCoreApplication::applicationDirPath() + QStringLiteral("/../share/open-typora/fonts"),
+#ifdef MATHSET_INSTALL_FONTS
+        QStringLiteral(MATHSET_INSTALL_FONTS),
+#endif
         QStringLiteral(MATHSET_SOURCE_FONTS),
     };
     for (const QString &candidate : candidates) {

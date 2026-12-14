@@ -639,10 +639,6 @@ void MainWindow::buildMenus()
         m_themeGroup->addAction(a);
         connect(a, &QAction::triggered, this, [this, name] { setTheme(name); });
     }
-
-    QMenu *help = bar->addMenu(tr("&Help"));
-    action(help, tr("&Markdown Reference"), {}, [this] { showMarkdownReference(); });
-    action(help, tr("&About Open Typora"), {}, [this] { showAbout(); });
 }
 
 void MainWindow::updateParagraphChecks()
@@ -723,6 +719,10 @@ void MainWindow::buildSidebar()
     m_folderButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_folderButton->setFixedHeight(29);
     connect(m_folderButton, &QToolButton::clicked, this, [this] { m_files->collapseAll(); });
+    m_folderButton->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_folderButton, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        showFileTreeContextMenu(m_folderButton->mapToGlobal(pos), m_folder);
+    });
     filesLayout->addWidget(m_folderButton);
     m_fileModel = new QFileSystemModel(this);
     // One for all windows: the model does not own it, and it only holds a colour.
@@ -730,7 +730,7 @@ void MainWindow::buildSidebar()
     m_fileIcons = &icons;
     m_fileModel->setIconProvider(m_fileIcons);
     m_fileModel->setNameFilters({QStringLiteral("*.md"), QStringLiteral("*.markdown"), QStringLiteral("*.mdown"),
-                                 QStringLiteral("*.txt"), QStringLiteral("*.mkd")});
+                                 QStringLiteral("*.mkd"), QStringLiteral("*.mkdn"), QStringLiteral("*.txt")});
     m_fileModel->setNameFilterDisables(false);
     m_fileModel->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
     m_files = new FileTree;
@@ -754,7 +754,18 @@ void MainWindow::buildSidebar()
     };
     connect(m_files, &QTreeView::activated, this, switchTo);
     connect(m_files, &QTreeView::clicked, this, switchTo);
+    m_files->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_files, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        const QPoint viewportPos = m_files->viewport()->mapFrom(m_files, pos);
+        const QModelIndex index = m_files->indexAt(viewportPos);
+        const QString target = index.isValid() ? m_fileModel->filePath(index) : m_folder;
+        showFileTreeContextMenu(m_files->mapToGlobal(pos), target);
+    });
     filesLayout->addWidget(m_files, 1);
+    filesPage->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(filesPage, &QWidget::customContextMenuRequested, this, [this, filesPage](const QPoint &pos) {
+        showFileTreeContextMenu(filesPage->mapToGlobal(pos), m_folder);
+    });
     auto *openFolderButton = new QToolButton;
     openFolderButton->setText(tr("Open Folder…"));
     openFolderButton->setAutoRaise(true);
@@ -785,7 +796,7 @@ void MainWindow::buildSidebar()
     m_newFileButton->setAutoRaise(true);
     m_newFileButton->setFocusPolicy(Qt::NoFocus);
     m_newFileButton->setToolTip(tr("New File"));
-    connect(m_newFileButton, &QToolButton::clicked, this, &MainWindow::newFileInFolder);
+    connect(m_newFileButton, &QToolButton::clicked, this, [this] { newFileInFolder(); });
     footerLayout->addWidget(m_newFileButton);
     footerLayout->addStretch(1);
     footer->setFixedHeight(32);
@@ -806,23 +817,28 @@ void MainWindow::updateFolderRow()
     }
 }
 
-void MainWindow::newFileInFolder()
+void MainWindow::newFileInFolder(const QString &dir)
 {
-    if (m_folder.isEmpty())
+    const QString baseDir = dir.isEmpty() ? m_folder : dir;
+    if (baseDir.isEmpty() || !QFileInfo(baseDir).isDir())
         return;
     InWindowDialog dialog(this, tr("New File"));
     auto *name = new QLineEdit(tr("Untitled.md"));
     dialog.body()->addWidget(name);
     dialog.setButtonsRight(true);
-    dialog.addButton(tr("Cancel"), 0);
+    dialog.addButton(tr("Cancel"), 0, InWindowDialog::Role::Cancel);
     dialog.addButton(tr("Create"), 1, InWindowDialog::Role::Primary);
     name->setSelection(0, int(name->text().lastIndexOf(QLatin1Char('.'))));
     if (dialog.exec(0) != 1 || name->text().trimmed().isEmpty())
         return;
     QString file = name->text().trimmed();
+    if (file.contains(QLatin1Char('/')) || file.contains(QLatin1Char('\\'))) {
+        alert(tr("New File"), tr("A file name cannot contain path separators."));
+        return;
+    }
     if (QFileInfo(file).suffix().isEmpty())
         file += QStringLiteral(".md");
-    const QString path = QDir(m_folder).filePath(file);
+    const QString path = QDir(baseDir).filePath(file);
     if (QFileInfo::exists(path)) {
         alert(tr("New File"), tr("“%1” already exists.").arg(file));
         return;
@@ -833,8 +849,250 @@ void MainWindow::newFileInFolder()
         return;
     }
     created.close();
+    if (m_fileModel && baseDir != m_folder)
+        m_files->expand(m_fileModel->index(baseDir));
     if (maybeSave())
         openFile(path);
+}
+
+void MainWindow::newSubfolderIn(const QString &dir)
+{
+    const QString baseDir = dir.isEmpty() ? m_folder : dir;
+    if (baseDir.isEmpty() || !QFileInfo(baseDir).isDir())
+        return;
+    InWindowDialog dialog(this, tr("New Folder"));
+    auto *name = new QLineEdit(tr("Untitled"));
+    dialog.body()->addWidget(name);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("Cancel"), 0, InWindowDialog::Role::Cancel);
+    dialog.addButton(tr("Create"), 1, InWindowDialog::Role::Primary);
+    name->selectAll();
+    if (dialog.exec(0) != 1 || name->text().trimmed().isEmpty())
+        return;
+    const QString folderName = name->text().trimmed();
+    if (folderName.contains(QLatin1Char('/')) || folderName.contains(QLatin1Char('\\'))) {
+        alert(tr("New Folder"), tr("A folder name cannot contain path separators."));
+        return;
+    }
+    const QString path = QDir(baseDir).filePath(folderName);
+    if (QFileInfo::exists(path)) {
+        alert(tr("New Folder"), tr("“%1” already exists.").arg(folderName));
+        return;
+    }
+    if (!QDir(baseDir).mkdir(folderName)) {
+        alert(tr("New Folder"), tr("Could not create %1.").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    if (m_fileModel) {
+        if (baseDir != m_folder)
+            m_files->expand(m_fileModel->index(baseDir));
+        m_files->expand(m_fileModel->index(path));
+    }
+}
+
+void MainWindow::renameSidebarItem(const QString &path)
+{
+    const QFileInfo info(path);
+    if (!info.exists())
+        return;
+    const QString oldPath = QDir::cleanPath(info.absoluteFilePath());
+    InWindowDialog dialog(this, tr("Rename"));
+    auto *name = new QLineEdit(info.fileName());
+    dialog.body()->addWidget(name);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("Cancel"), 0, InWindowDialog::Role::Cancel);
+    dialog.addButton(tr("Rename"), 1, InWindowDialog::Role::Primary);
+    const qsizetype dot = info.isFile() ? info.fileName().lastIndexOf(QLatin1Char('.')) : -1;
+    if (dot > 0)
+        name->setSelection(0, int(dot));
+    else
+        name->selectAll();
+    if (dialog.exec(0) != 1)
+        return;
+    const QString newName = name->text().trimmed();
+    if (newName.isEmpty() || newName == info.fileName())
+        return;
+    if (newName.contains(QLatin1Char('/')) || newName.contains(QLatin1Char('\\'))) {
+        alert(tr("Rename"), tr("A file or folder name cannot contain path separators."));
+        return;
+    }
+    const QString newPath = QDir::cleanPath(QDir(info.absolutePath()).filePath(newName));
+    if (QFileInfo::exists(newPath)) {
+        alert(tr("Rename"), tr("“%1” already exists.").arg(newName));
+        return;
+    }
+
+    const QString prefix = oldPath + QLatin1Char('/');
+    QList<QPair<MainWindow *, QString>> affected;
+    for (MainWindow *window : openWindows()) {
+        if (!window || window->m_path.isEmpty())
+            continue;
+        const QString winPath = QDir::cleanPath(window->m_path);
+        if (winPath == oldPath || winPath.startsWith(prefix)) {
+            affected.append({window, winPath});
+            if (window->m_watcher->files().contains(window->m_path))
+                window->m_watcher->removePath(window->m_path);
+        }
+    }
+
+    if (!QFile::rename(oldPath, newPath)) {
+        for (const auto &pair : affected) {
+            if (QFileInfo::exists(pair.first->m_path))
+                pair.first->m_watcher->addPath(pair.first->m_path);
+        }
+        alert(tr("Rename"), tr("Could not rename %1.").arg(info.fileName()));
+        return;
+    }
+
+    for (const auto &pair : affected) {
+        MainWindow *window = pair.first;
+        const QString updated = (pair.second == oldPath) ? newPath : (newPath + pair.second.mid(oldPath.size()));
+        window->m_path = updated;
+        window->m_editor->setBaseDir(QFileInfo(updated).absolutePath());
+        if (QFileInfo::exists(updated))
+            window->m_watcher->addPath(updated);
+        if (window->m_fileModel)
+            window->m_files->setCurrentIndex(window->m_fileModel->index(updated));
+        window->updateTitle();
+    }
+
+    Settings &settings = Settings::instance();
+    QStringList recent = settings.list(pref::Recent);
+    bool recentChanged = false;
+    for (QString &entry : recent) {
+        const QString cleaned = QDir::cleanPath(entry);
+        if (cleaned == oldPath) {
+            entry = newPath;
+            recentChanged = true;
+        } else if (cleaned.startsWith(prefix)) {
+            entry = newPath + cleaned.mid(oldPath.size());
+            recentChanged = true;
+        }
+    }
+    if (recentChanged)
+        settings.setValue(pref::Recent, recent);
+    const QString lastFile = QDir::cleanPath(settings.text(pref::LastFile));
+    if (lastFile == oldPath)
+        settings.setValue(pref::LastFile, newPath);
+    else if (lastFile.startsWith(prefix))
+        settings.setValue(pref::LastFile, newPath + lastFile.mid(oldPath.size()));
+}
+
+void MainWindow::deleteSidebarItem(const QString &path)
+{
+    const QFileInfo info(path);
+    if (!info.exists())
+        return;
+    const QString target = QDir::cleanPath(info.absoluteFilePath());
+    InWindowDialog dialog(this, tr("Delete"));
+    auto *label = new QLabel(tr("Move “%1” to the trash?").arg(info.fileName()));
+    label->setWordWrap(true);
+    dialog.body()->addWidget(label);
+    dialog.setButtonsRight(true);
+    dialog.addButton(tr("Cancel"), 0, InWindowDialog::Role::Cancel);
+    dialog.addButton(tr("Delete"), 1, InWindowDialog::Role::Primary);
+    if (dialog.exec(0) != 1)
+        return;
+
+    const QString prefix = target + QLatin1Char('/');
+    QList<QPair<MainWindow *, QString>> affected;
+    for (MainWindow *window : openWindows()) {
+        if (!window || window->m_path.isEmpty())
+            continue;
+        const QString winPath = QDir::cleanPath(window->m_path);
+        if (winPath == target || winPath.startsWith(prefix)) {
+            affected.append({window, window->m_path});
+            if (window->m_watcher->files().contains(window->m_path))
+                window->m_watcher->removePath(window->m_path);
+            // Clear first so the watcher's notice of the move does not reload it.
+            window->m_path.clear();
+        }
+    }
+
+    if (!QFile::moveToTrash(target)) {
+        for (const auto &pair : affected) {
+            pair.first->m_path = pair.second;
+            if (QFileInfo::exists(pair.second))
+                pair.first->m_watcher->addPath(pair.second);
+        }
+        alert(tr("Delete"), tr("Could not move %1 to the trash.").arg(QDir::toNativeSeparators(target)));
+        return;
+    }
+
+    Settings &settings = Settings::instance();
+    QStringList recent = settings.list(pref::Recent);
+    bool recentChanged = false;
+    for (qsizetype i = recent.size() - 1; i >= 0; --i) {
+        const QString cleaned = QDir::cleanPath(recent[i]);
+        if (cleaned == target || cleaned.startsWith(prefix)) {
+            recent.removeAt(i);
+            recentChanged = true;
+        }
+    }
+    if (recentChanged)
+        settings.setValue(pref::Recent, recent);
+
+    for (const auto &pair : affected) {
+        MainWindow *window = pair.first;
+        window->m_editor->setBaseDir(QString());
+        window->m_editor->setMarkdown(QString());
+        window->m_source->setMarkdown(QString());
+        window->m_crlf = settings.text(pref::LineEnding) == QLatin1String("crlf");
+        window->m_encoding = QStringLiteral("UTF-8");
+        window->updateTitle();
+        window->updateOutline();
+        window->updateCounts();
+    }
+}
+
+void MainWindow::fillFileTreeContextMenu(QMenu *menu, const QString &targetPath)
+{
+    MenuStyle::markContextMenu(menu);
+    if (m_folder.isEmpty()) {
+        menu->addAction(tr("Open Folder..."), this, &MainWindow::openFolder);
+        return;
+    }
+
+    const QString cleanRoot = QDir::cleanPath(QFileInfo(m_folder).absoluteFilePath());
+    const QString resolved = targetPath.isEmpty() ? cleanRoot : QDir::cleanPath(QFileInfo(targetPath).absoluteFilePath());
+    const QFileInfo info(resolved);
+    const bool exists = info.exists();
+    const bool isFile = exists && info.isFile();
+    const bool isRoot = !exists || resolved == cleanRoot;
+    const QString targetDir = isFile ? info.absolutePath() : (exists ? resolved : cleanRoot);
+
+    if (isFile) {
+        menu->addAction(tr("Open in New Window"), this, [resolved] {
+            auto *window = new MainWindow;
+            window->openFile(resolved);
+            window->show();
+        });
+        menu->addSeparator();
+    }
+
+    menu->addAction(tr("New File..."), this, [this, targetDir] { newFileInFolder(targetDir); });
+    menu->addAction(tr("New Folder..."), this, [this, targetDir] { newSubfolderIn(targetDir); });
+    menu->addSeparator();
+    menu->addAction(tr("Copy File Path"), this, [resolved] {
+        QApplication::clipboard()->setText(QDir::toNativeSeparators(resolved));
+    });
+    menu->addAction(tr("Open File Location"), this, [targetDir] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(targetDir));
+    });
+
+    if (!isRoot && exists) {
+        menu->addSeparator();
+        menu->addAction(tr("Rename..."), this, [this, resolved] { renameSidebarItem(resolved); });
+        menu->addAction(tr("Delete..."), this, [this, resolved] { deleteSidebarItem(resolved); });
+    }
+}
+
+void MainWindow::showFileTreeContextMenu(const QPoint &globalPos, const QString &targetPath)
+{
+    QMenu menu(this);
+    fillFileTreeContextMenu(&menu, targetPath);
+    if (!menu.isEmpty())
+        menu.exec(globalPos);
 }
 
 void MainWindow::buildFooter()
@@ -1235,7 +1493,13 @@ void MainWindow::restoreOnLaunch()
 
 void MainWindow::openPath(const QString &path)
 {
-    const QFileInfo info(path);
+    QString local = path;
+    if (path.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
+        const QUrl url(path);
+        if (url.isLocalFile())
+            local = url.toLocalFile();
+    }
+    const QFileInfo info(local);
     if (info.isDir()) {
         openFolderPath(info.absoluteFilePath());
         setSidebarVisible(true);
@@ -1313,7 +1577,7 @@ void MainWindow::open()
     const QString start = m_path.isEmpty() ? (m_folder.isEmpty() ? QDir::homePath() : m_folder)
                                            : QFileInfo(m_path).absolutePath();
     const QString path = QFileDialog::getOpenFileName(this, tr("Open"), start,
-                                                      tr("Markdown (*.md *.markdown *.mdown *.mkd *.txt);;All files (*)"));
+                                                      tr("Markdown (*.md *.markdown *.mdown *.mkd *.mkdn *.txt);;All files (*)"));
     if (path.isEmpty())
         return;
     if (m_path.isEmpty() && !m_editor->isModified()) {
@@ -1355,7 +1619,7 @@ QList<QuickOpenCandidate> MainWindow::quickOpenCandidates() const
     }
     if (!m_folder.isEmpty()) {
         static const QStringList filters = {QStringLiteral("*.md"), QStringLiteral("*.markdown"), QStringLiteral("*.mdown"),
-                                            QStringLiteral("*.mkd"), QStringLiteral("*.txt")};
+                                            QStringLiteral("*.mkd"), QStringLiteral("*.mkdn"), QStringLiteral("*.txt")};
         QDirIterator it(m_folder, filters, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
         int count = 0;
         while (it.hasNext() && count < 2000) {
@@ -1489,41 +1753,7 @@ void MainWindow::deleteDocument()
         alert(tr("Delete"), tr("This document has not been saved."));
         return;
     }
-    const QString name = QFileInfo(m_path).fileName();
-    InWindowDialog dialog(this, tr("Delete"));
-    auto *label = new QLabel(tr("Move “%1” to the trash?").arg(name));
-    label->setWordWrap(true);
-    dialog.body()->addWidget(label);
-    dialog.setButtonsRight(true);
-    dialog.addButton(tr("Cancel"), 0, InWindowDialog::Role::Cancel);
-    dialog.addButton(tr("Delete"), 1, InWindowDialog::Role::Primary);
-    if (dialog.exec(0) != 1)
-        return;
-    const QString path = m_path;
-    if (m_watcher->files().contains(path))
-        m_watcher->removePath(path);
-    // Clear the path first so the watcher's notice of the move does not reload it.
-    m_path.clear();
-    // The second argument is where the file landed in the trash, not an error.
-    if (!QFile::moveToTrash(path)) {
-        m_path = path;
-        if (QFileInfo::exists(path))
-            m_watcher->addPath(path);
-        alert(tr("Delete"), tr("Could not move %1 to the trash.").arg(QDir::toNativeSeparators(path)));
-        return;
-    }
-    Settings &settings = Settings::instance();
-    QStringList recent = settings.list(pref::Recent);
-    if (recent.removeAll(path) > 0)
-        settings.setValue(pref::Recent, recent);
-    m_editor->setBaseDir(QString());
-    m_editor->setMarkdown(QString());
-    m_source->setMarkdown(QString());
-    m_crlf = settings.text(pref::LineEnding) == QLatin1String("crlf");
-    m_encoding = QStringLiteral("UTF-8");
-    updateTitle();
-    updateOutline();
-    updateCounts();
+    deleteSidebarItem(m_path);
 }
 
 void MainWindow::revealInSidebar()
@@ -2050,7 +2280,10 @@ void MainWindow::openLink(const QString &href)
     if (url.isRelative()) {
         const QString local = ImageStore::localPath(href.section(QLatin1Char('#'), 0, 0), m_editor->baseDir());
         const QString suffix = QFileInfo(local).suffix().toLower();
-        if ((suffix == QLatin1String("md") || suffix == QLatin1String("markdown")) && QFileInfo::exists(local)) {
+        if ((suffix == QLatin1String("md") || suffix == QLatin1String("markdown")
+             || suffix == QLatin1String("mdown") || suffix == QLatin1String("mkd")
+             || suffix == QLatin1String("mkdn"))
+            && QFileInfo::exists(local)) {
             auto *window = new MainWindow;
             window->openFile(local);
             window->show();
@@ -2059,45 +2292,6 @@ void MainWindow::openLink(const QString &href)
         url = QUrl::fromLocalFile(local);
     }
     QDesktopServices::openUrl(url);
-}
-
-void MainWindow::showAbout()
-{
-    // A card in the window, as Typora's: the icon, the name, the version and Close.
-    InWindowDialog dialog(this, QString());
-    auto *top = new QHBoxLayout;
-    top->setSpacing(24);
-    top->setContentsMargins(70, 20, 70, 0);
-    auto *icon = new QLabel;
-    icon->setPixmap(QApplication::windowIcon().pixmap(QSize(104, 104)));
-    top->addWidget(icon);
-    auto *names = new QVBoxLayout;
-    names->setSpacing(6);
-    names->addStretch(1);
-    auto *name = new QLabel(QStringLiteral("<span style='font-size:26px'>Open Typora</span>"
-                                           "<span style='font-size:13px; color:#888'>&nbsp;&nbsp;for Linux</span>"));
-    names->addWidget(name);
-    auto *made = new QLabel(tr("MADE WITH QT %1 · MATH BY MATHSET").arg(QString::fromLatin1(qVersion())));
-    made->setStyleSheet(QStringLiteral("color: #999; font-size: 11px; letter-spacing: 2px;"));
-    names->addWidget(made);
-    names->addStretch(1);
-    top->addLayout(names);
-    top->addStretch(1);
-    dialog.body()->addLayout(top);
-    auto *version = new QLabel(tr("version %1").arg(QApplication::applicationVersion()));
-    version->setAlignment(Qt::AlignCenter);
-    version->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 13px;"));
-    dialog.body()->addWidget(version);
-    auto *blurb = new QLabel(tr("A Markdown editor that shows the document as it will read, "
-                                "and the Markdown of whatever the caret is in."));
-    blurb->setAlignment(Qt::AlignCenter);
-    blurb->setWordWrap(true);
-    blurb->setStyleSheet(QStringLiteral("color: #888; font-size: 12px;"));
-    dialog.body()->addWidget(blurb);
-    dialog.setButtonsRight(true);
-    dialog.addButton(tr("Close"), 0)->setFlat(true);
-    dialog.setMinimumWidth(540);
-    dialog.exec();
 }
 
 void MainWindow::alert(const QString &title, const QString &text)
@@ -2161,18 +2355,6 @@ void MainWindow::setTypewriterMode(bool on)
                          tr("You could turn it off from `View` menu."));
     else if (m_notice->currentId() == QLatin1String("typewriterMode"))
         m_notice->dismiss();
-}
-
-void MainWindow::showMarkdownReference()
-{
-    if (!maybeSave())
-        return;
-    m_path.clear();
-    m_editor->setBaseDir(QString());
-    m_editor->setMarkdown(markdownReference());
-    updateTitle();
-    updateOutline();
-    updateCounts();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

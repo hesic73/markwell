@@ -48,6 +48,8 @@ public:
     QString filePath() const { return m_path; }
     MarkdownEditor *editor() const { return m_editor; }
     bool isSourceMode() const;
+    /// Populates the sidebar file tree's right-click menu for `targetPath` (empty = root folder).
+    void fillFileTreeContextMenu(QMenu *menu, const QString &targetPath);
     /// What a window opened without files shows: see Preferences › Files › On Launch.
     void restoreOnLaunch();
     void showPreferences(const QString &pane = {});
@@ -63,7 +65,11 @@ private:
     void buildFooter();
     void updateFolderRow();
     void updateFooterIcons();
-    void newFileInFolder();
+    void newFileInFolder(const QString &dir = {});
+    void newSubfolderIn(const QString &dir);
+    void renameSidebarItem(const QString &path);
+    void deleteSidebarItem(const QString &path);
+    void showFileTreeContextMenu(const QPoint &globalPos, const QString &targetPath);
     void toggleWordCount();
     WordCountPopover::Counts counts() const;
     QAction *action(QMenu *menu, const QString &text, const QKeySequence &shortcut, std::function<void()> slot);
@@ -130,13 +136,11 @@ private:
     void zoom(int steps);
     void setZoom(qreal zoom);
     void openLink(const QString &href);
-    void showAbout();
     /// A message in the window, with OK.
     void alert(const QString &title, const QString &text);
     void insertTableDialog();
     void setFocusMode(bool on);
     void setTypewriterMode(bool on);
-    void showMarkdownReference();
     // The context menu (ContextMenu.cpp)
     struct MenuButton {
         QString icon;

@@ -692,6 +692,135 @@ private slots:
         triggerAction(first, QStringLiteral("Switch Between Opened Documents"));
         QVERIFY(second.isVisible());
     }
+
+    void openPathAcceptsLocalAndFileUri()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString file = dir.filePath(QStringLiteral("My Note.md"));
+        {
+            QFile out(file);
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            out.write("# Hello Markdown\n");
+        }
+        MainWindow viaPath;
+        viaPath.openPath(file);
+        QCOMPARE(viaPath.filePath(), QFileInfo(file).absoluteFilePath());
+        QVERIFY(viaPath.editor()->markdown().contains(QStringLiteral("Hello Markdown")));
+
+        MainWindow viaUri;
+        viaUri.openPath(QUrl::fromLocalFile(file).toString());
+        QCOMPARE(viaUri.filePath(), QFileInfo(file).absoluteFilePath());
+        QVERIFY(viaUri.editor()->markdown().contains(QStringLiteral("Hello Markdown")));
+    }
+
+    void noHelpMenuInMenuBar()
+    {
+        MainWindow window;
+        QStringList titles;
+        for (QAction *top : window.menuBar()->actions()) {
+            if (top->menu())
+                titles.append(top->text().remove(QLatin1Char('&')));
+        }
+        QCOMPARE(titles,
+                 (QStringList{QStringLiteral("File"), QStringLiteral("Edit"), QStringLiteral("Paragraph"),
+                              QStringLiteral("Format"), QStringLiteral("View"), QStringLiteral("Themes")}));
+    }
+
+    void sidebarFileTreeContextMenu()
+    {
+        const auto actionNamed = [](const QMenu &menu, const QString &label) -> QAction * {
+            for (QAction *a : menu.actions()) {
+                if (!a->isSeparator() && a->text().remove(QLatin1Char('&')) == label)
+                    return a;
+            }
+            return nullptr;
+        };
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        MainWindow window;
+        window.show();
+        window.openPath(dir.path());
+
+        // Root folder menu: create/reveal/copy actions, no rename/delete/open-in-new-window.
+        QMenu rootMenu;
+        window.fillFileTreeContextMenu(&rootMenu, dir.path());
+        QVERIFY(!actionNamed(rootMenu, QStringLiteral("Open in New Window")));
+        QVERIFY(actionNamed(rootMenu, QStringLiteral("New File...")));
+        QVERIFY(actionNamed(rootMenu, QStringLiteral("New Folder...")));
+        QVERIFY(actionNamed(rootMenu, QStringLiteral("Copy File Path")));
+        QVERIFY(actionNamed(rootMenu, QStringLiteral("Open File Location")));
+        QVERIFY(!actionNamed(rootMenu, QStringLiteral("Rename...")));
+        QVERIFY(!actionNamed(rootMenu, QStringLiteral("Delete...")));
+
+        // Create a subfolder via New Folder...
+        QTimer::singleShot(0, &window, [&window] {
+            InWindowDialog *dialog = InWindowDialog::current(&window);
+            QVERIFY(dialog);
+            auto *edit = dialog->findChild<QLineEdit *>();
+            QVERIFY(edit);
+            edit->setText(QStringLiteral("notes"));
+            dialog->done(1);
+        });
+        actionNamed(rootMenu, QStringLiteral("New Folder..."))->trigger();
+        const QString subDir = dir.filePath(QStringLiteral("notes"));
+        QVERIFY(QFileInfo(subDir).isDir());
+
+        // Create a new file inside the subfolder via New File...
+        QMenu subMenu;
+        window.fillFileTreeContextMenu(&subMenu, subDir);
+        QVERIFY(actionNamed(subMenu, QStringLiteral("Rename...")));
+        QVERIFY(actionNamed(subMenu, QStringLiteral("Delete...")));
+        QTimer::singleShot(0, &window, [&window] {
+            InWindowDialog *dialog = InWindowDialog::current(&window);
+            QVERIFY(dialog);
+            auto *edit = dialog->findChild<QLineEdit *>();
+            QVERIFY(edit);
+            edit->setText(QStringLiteral("draft"));
+            dialog->done(1);
+        });
+        actionNamed(subMenu, QStringLiteral("New File..."))->trigger();
+        const QString draftPath = QDir(subDir).filePath(QStringLiteral("draft.md"));
+        QVERIFY(QFileInfo(draftPath).isFile());
+        QCOMPARE(window.filePath(), QFileInfo(draftPath).absoluteFilePath());
+
+        // File menu: includes Open in New Window, Copy File Path, Rename..., Delete...
+        QMenu fileMenu;
+        window.fillFileTreeContextMenu(&fileMenu, draftPath);
+        QVERIFY(actionNamed(fileMenu, QStringLiteral("Open in New Window")));
+        actionNamed(fileMenu, QStringLiteral("Copy File Path"))->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), QDir::toNativeSeparators(QFileInfo(draftPath).absoluteFilePath()));
+
+        // Renaming the open file updates disk and window.filePath().
+        QTimer::singleShot(0, &window, [&window] {
+            InWindowDialog *dialog = InWindowDialog::current(&window);
+            QVERIFY(dialog);
+            auto *edit = dialog->findChild<QLineEdit *>();
+            QVERIFY(edit);
+            edit->setText(QStringLiteral("renamed.md"));
+            dialog->done(1);
+        });
+        actionNamed(fileMenu, QStringLiteral("Rename..."))->trigger();
+        const QString renamedPath = QDir(subDir).filePath(QStringLiteral("renamed.md"));
+        QVERIFY(!QFileInfo::exists(draftPath));
+        QVERIFY(QFileInfo::exists(renamedPath));
+        QCOMPARE(window.filePath(), QFileInfo(renamedPath).absoluteFilePath());
+
+        // Renaming the parent folder updates window.filePath() for the open child file too.
+        QTimer::singleShot(0, &window, [&window] {
+            InWindowDialog *dialog = InWindowDialog::current(&window);
+            QVERIFY(dialog);
+            auto *edit = dialog->findChild<QLineEdit *>();
+            QVERIFY(edit);
+            edit->setText(QStringLiteral("archive"));
+            dialog->done(1);
+        });
+        actionNamed(subMenu, QStringLiteral("Rename..."))->trigger();
+        const QString archivedFile = dir.filePath(QStringLiteral("archive/renamed.md"));
+        QVERIFY(QFileInfo::exists(archivedFile));
+        QCOMPARE(window.filePath(), QFileInfo(archivedFile).absoluteFilePath());
+    }
 };
 
 QTEST_MAIN(TestApp)

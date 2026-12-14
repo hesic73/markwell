@@ -4,8 +4,33 @@
 #include <QCommandLineParser>
 #include <QIcon>
 
+#include <cstring>
+
+namespace {
+
+bool hasPlatformArg(int argc, char *argv[])
+{
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "-platform") == 0 || std::strncmp(argv[i], "-platform=", 10) == 0)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    // GNOME's Wayland compositor does not draw server-side window decorations,
+    // which leaves Qt Wayland using its fallback "bradient" titlebar. Prefer
+    // XWayland (xcb) on GNOME when no platform was explicitly requested so the
+    // window gets native GNOME rounded titlebars and window buttons.
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM") && !hasPlatformArg(argc, argv)
+        && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && !qEnvironmentVariableIsEmpty("DISPLAY")
+        && qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QLatin1String("GNOME"), Qt::CaseInsensitive)) {
+        qputenv("QT_QPA_PLATFORM", "xcb;wayland");
+    }
+
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("open-typora"));
     QApplication::setApplicationDisplayName(QStringLiteral("Open Typora"));
