@@ -38,7 +38,7 @@ struct Pos {
 
 /// The editor: Markdown shown as formatted text, edited in place. The block
 /// with the caret shows the syntax of whatever construct the caret stands in,
-/// and only that, as Typora does.
+/// and only that.
 class MarkdownEditor : public QAbstractScrollArea
 {
     Q_OBJECT
@@ -78,7 +78,7 @@ public:
     };
     QList<Heading> headings() const { return headingsOf(m_blocks); }
     static QList<Heading> headingsOf(const QList<Block> &blocks);
-    /// Counts as Typora shows them: words of the text (each CJK character one
+    /// Counts: words of the text (each CJK character one
     /// word), characters and lines of the Markdown source.
     static int wordCountOf(const QList<Block> &blocks);
     static int characterCountOf(const QList<Block> &blocks);
@@ -193,7 +193,7 @@ public:
     bool preferRelativeImagePaths() const { return m_preferRelativeImages; }
 
     /// Automatic numbering of unstarred display math environments (equation, align,
-    /// gather, multline, eqnarray). Off by default, matching Typora.
+    /// gather, multline, eqnarray). Off by default.
     void setAutoNumberMath(bool on);
     bool autoNumberMath() const { return m_autoNumberMath; }
     /// Starting equation number assigned to `block` (0 when auto-numbering is off
@@ -513,7 +513,7 @@ private:
     void updateOverlays();
     CodeLanguageField *m_languageField = nullptr;
     TableToolBar *m_tableBar = nullptr;
-    /// Whether the block with the caret shows its syntax: not while the window is inactive, as in Typora.
+    /// Whether the block with the caret shows its syntax: not while the window is inactive.
     bool m_reveal = true;
 };
 

@@ -15,7 +15,7 @@ struct SidebarColors {
     QColor hover;
 };
 
-/// The file tree as Typora draws it: grey names, and the open file on a
+/// The file tree: grey names, and the open file on a
 /// band across the whole width with a bar at its left edge.
 class FileTree : public QTreeView
 {

@@ -19,7 +19,7 @@ inline constexpr QLatin1StringView Utf8("UTF-8");
 // Reads any bytes, and writes them back unchanged.
 inline constexpr QLatin1StringView Latin1("ISO-8859-1");
 
-/// The file tree's icons: Typora's outline document and filled folder.
+/// The file tree's icons: an outline document and a filled folder.
 class SidebarIcons : public QAbstractFileIconProvider
 {
 public:

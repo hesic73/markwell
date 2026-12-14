@@ -17,7 +17,7 @@ class QVBoxLayout;
 
 namespace ot {
 
-/// Typora's Preferences: a page that takes the place of the document, with a
+/// Preferences: a page that takes the place of the document, with a
 /// header and close button, a searchable list of panes on the left and the
 /// settings of one pane on the right. Every control is bound to a key of
 /// Settings and saves as soon as it changes; settings that the editor does
@@ -34,7 +34,7 @@ public:
     void showPane(const QString &title);
     QString currentPane() const;
     QStringList paneTitles() const;
-    /// Hides what does not match, as Typora's search box does.
+    /// Hides what does not match.
     void search(const QString &text);
 
 signals:

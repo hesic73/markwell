@@ -1,6 +1,6 @@
 # Open Typora
 
-A Markdown editor in the manner of Typora, written in C++20 with Qt 6 Widgets.
+A live-preview Markdown editor, written in C++23 with Qt 6 Widgets.
 The document is shown as it reads. Put the caret into a construct and only its
 Markdown appears so it can be edited: `**bold**` shows its asterisks while the
 caret is in it, a link shows its address, and a formula shows its LaTeX with a
@@ -12,7 +12,7 @@ typeset with mathset.
 ## Build and run
 
 Needs Qt 6.5 or newer (Widgets, Svg, Network, PrintSupport), CMake, Ninja and a
-C++20 compiler.
+C++23 compiler.
 
 ```sh
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -41,7 +41,7 @@ sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
   links, images, footnote references, HTML tags such as `<u>` `<sup>` `<br>`
   `<img>`, entities and escapes are formatted in place. The block with the
   caret reveals the syntax of the spans the caret touches, and nothing else.
-  As in Typora, heading `#` marks and list and quote markers are never shown:
+  Heading `#` marks and list and quote markers are never shown:
   use Ctrl+1–6 for heading levels, and Backspace at the start of a heading,
   list item or quote turns it back into a paragraph.
 - **Typing shortcuts.** `# ` makes a heading, `- `, `* `, `1. ` a list,
@@ -68,7 +68,7 @@ sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
 - **Pictures** from files (relative to the document), from the web (fetched in
   the background) and `data:` URLs. Pasting a picture saves it to `assets/`
   next to the document; dropping or pasting picture files links them.
-- **Context menu**, as in Typora: Cut, Copy and Paste, Copy / Paste As (Markdown,
+- **Context menu**: Cut, Copy and Paste, Copy / Paste As (Markdown,
   plain text), a row of formatting buttons (strong, emphasis, code, link, quote,
   lists, tasks), then Paragraph (heading levels) or, inside a table, Table (add,
   move and delete rows and columns, copy, prettify, delete), or, in a code or
@@ -87,7 +87,7 @@ sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
   expression options.
 - **Focus mode** (F8) dims everything but the current block; **typewriter
   mode** (F9) keeps the caret line in the middle of the window.
-- **Themes**: Github, Newsprint, Night, Pixyll and Whitey, after Typora's own.
+- **Themes**: Github, Newsprint, Night, Pixyll and Whitey.
   Zoom with Ctrl+Shift+= / Ctrl+Shift+- or Ctrl+wheel.
 - **Export** to PDF (laid out as on screen) and to a standalone HTML page
   (formulas as inline SVG); printing.

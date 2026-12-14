@@ -1,5 +1,5 @@
 // Renders a Markdown file in the editor and saves a picture of it, for
-// comparing the looks against Typora without a desktop. Not a test:
+// comparing looks without a desktop. Not a test:
 //
 //   QT_QPA_PLATFORM=offscreen build/bench/ot-shot FILE.md OUT.png [options]
 //

@@ -384,7 +384,7 @@ private slots:
         for (const QString &text : absent)
             QVERIFY2(!texts.contains(text), qPrintable(text));
         QCOMPARE(buttonNames, buttons);
-        // No mnemonics: Typora shows none.
+        // No mnemonics.
         for (const QString &text : texts)
             QVERIFY2(!text.contains(QLatin1Char('&')), qPrintable(text));
     }
@@ -505,7 +505,7 @@ private slots:
         QCOMPARE(outline->currentItem()->text(0), QStringLiteral("Section 2003"));
     }
 
-    void menusMatchTyporaSet()
+    void menusHoldTheExpectedCommands()
     {
         MainWindow window;
         QStringList view;

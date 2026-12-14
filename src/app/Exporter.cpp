@@ -536,7 +536,7 @@ Open Typora shows a document as it reads. Put the caret into **anything** and it
 
 ## Text
 
-Write **strong**, *emphasis*, ***both***, `code`, ~~strike~~, ==highlight==, <u>underline</u>, H<sub>2</sub>O and x<sup>2</sup>. A [link](https://typora.io), an autolink <https://example.com>, and a bare one: https://www.qt.io.
+Write **strong**, *emphasis*, ***both***, `code`, ~~strike~~, ==highlight==, <u>underline</u>, H<sub>2</sub>O and x<sup>2</sup>. A [link](https://example.com), an autolink <https://example.com>, and a bare one: https://www.qt.io.
 
 Escapes such as \*this\* stay literal. Entities: &copy; &rarr; &hellip;
 

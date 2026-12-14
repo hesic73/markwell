@@ -59,7 +59,7 @@ CodeLanguageField::CodeLanguageField(QWidget *parent)
 
 void CodeLanguageField::setTheme(const EditorTheme &theme, qreal zoom)
 {
-    // Typora's field: small, monospaced, centred, a light border that turns blue with focus.
+    // The field: small, monospaced, centred, a light border that turns blue with focus.
     const QColor border = theme.dark ? theme.border.lighter(160) : QColor(0xdd, 0xdd, 0xdd);
     setStyleSheet(QStringLiteral("QLineEdit { background: %1; color: %2; border: 1px solid %3; border-radius: 2px;"
                                  " padding: 0 4px; }"
@@ -97,7 +97,7 @@ void CodeLanguageField::keyPressEvent(QKeyEvent *event)
 void CodeLanguageField::focusOutEvent(QFocusEvent *event)
 {
     QLineEdit::focusOutEvent(event);
-    // Clicking away keeps what was typed, as in Typora; the popup taking focus does not count.
+    // Clicking away keeps what was typed; the popup taking focus does not count.
     if (completer() && completer()->popup()->isVisible())
         return;
     if (text().trimmed() != m_shown)
@@ -345,7 +345,7 @@ void TableSizePopup::paintEvent(QPaintEvent *event)
         for (int c = 0; c < GridColumns; ++c) {
             const QRect cell = cellRect(r, c);
             if (r < rows && c < columns) {
-                // The header row darker, as Typora shows it.
+                // The header row darker.
                 painter.fillRect(cell, r == 0 ? QColor(0x55, 0x55, 0x55) : QColor(0x88, 0x88, 0x88));
             } else {
                 painter.fillRect(cell, m_theme.background);

@@ -234,7 +234,7 @@ void MarkdownEditor::tableResize(int rows, int columns)
     const int index = m_caret.block;
     Block &block = m_blocks[index];
     TableCells table = readTable(block, m_caret.offset);
-    // Rows and columns come and go at the bottom and the right, as in Typora.
+    // Rows and columns come and go at the bottom and the right.
     table.rows.resize(rows);
     for (QStringList &row : table.rows)
         row.resize(columns);
@@ -273,7 +273,7 @@ void MarkdownEditor::fillTableMenu(QMenu *menu)
         m_tableMenu(menu);
         return;
     }
-    // Typora's "More Actions", on the editor's own table commands.
+    // "More Actions", on the editor's own table commands.
     menu->addAction(tr("Add Row Above"), this, [this] { tableInsertRow(false); });
     menu->addAction(tr("Add Row Below"), QKeySequence(Qt::CTRL | Qt::Key_Return), this, [this] { tableInsertRow(true); });
     menu->addAction(tr("Add Column Before"), this, [this] { tableInsertColumn(false); });

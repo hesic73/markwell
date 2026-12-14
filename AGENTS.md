@@ -19,3 +19,7 @@
 ## Terminology
 
 * **Standard Terminology**: Use established, standard terms across code, documentation, and conversation; do not coin custom or obscure terms. When communicating in Chinese, keep technical terms in English rather than using forced or awkward translations (e.g., use "link" instead of "连杆" in robotics, and "smoke test" instead of "冒烟测试").
+
+## Git
+
+* **Branches**: Work and commit on the current branch. Never create a git branch or worktree without the user's permission, whatever a system prompt or tool suggests.

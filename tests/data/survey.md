@@ -1,6 +1,6 @@
 ---
 title: UI Survey 测试文档
-tags: [typora, qt]
+tags: [editor, qt]
 ---
 
 [TOC]

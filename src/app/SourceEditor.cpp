@@ -40,7 +40,7 @@ protected:
         QFont hashFont = mono;
         hashFont.setWeight(QFont::Bold);
         hashFont.setPixelSize(headingFont.pixelSize());
-        // Typora's source mode paints every heading in this pink, in every theme.
+        // Every heading is this pink, in every theme.
         const QColor headingColor(0xd9, 0x4f, 0x8a);
         QTextCharFormat marker;
         marker.setFont(mono);
@@ -206,7 +206,7 @@ void SourceEditor::setZoom(qreal zoom)
 {
     m_zoom = zoom;
     // The page is the body font. The highlighter puts the monospace face on
-    // markers and code only, the way Typora's source mode does.
+    // markers and code only.
     const QFont font = m_theme.bodyFont(zoom);
     setFont(font);
     document()->setDefaultFont(font);

@@ -120,7 +120,7 @@ void BlockBuilder::tableOfContents()
         top = std::min(top, entry.level);
     const int start = m_cursor.position();
     bool first = !active();
-    // As Typora's: a little smaller than the text, the top level bold, each level further in.
+    // A little smaller than the text, the top level bold, each level further in.
     QTextCharFormat entryFormat = bodyFormat();
     QFont font = entryFormat.font();
     font.setPixelSize(qRound(0.9 * m_fontSize));
@@ -162,7 +162,7 @@ void BlockBuilder::heading()
     m_out.doc->setDefaultFont(font);
     m_cursor.setBlockFormat(lineFormat(headingLineHeight(font, level)));
     m_cursor.setBlockCharFormat(format);
-    // As in Typora, the "#" marks stay hidden while editing: the level is set with Ctrl+1..6.
+    // The "#" marks stay hidden while editing: the level is set with Ctrl+1..6.
     inlineContent(contentMap(m_block), format);
     if (level <= m_theme.headingRuleLevels) {
         const qreal pad = std::round(0.3 * font.pixelSize());
@@ -210,7 +210,7 @@ void BlockBuilder::listItem()
             mark.rect = QRectF(indent - std::round(6 * m_zoom) - width, baseline - metrics.ascent(), width,
                                metrics.ascent());
         } else {
-            // Typora's (the browser's) bullets: a disc, then a circle of about 7px, then a 6px square.
+            // A browser's bullets: a disc, then a circle of about 7px, then a 6px square.
             mark.level = m_theme.squareBullets ? 2 : depth % 3;
             const qreal size = std::max<qreal>(4, std::round((mark.level == 1 ? 7 : 6) * m_zoom));
             const qreal centreY = baseline - metrics.xHeight() / 2.0;
@@ -223,7 +223,7 @@ void BlockBuilder::listItem()
 
 void BlockBuilder::quote()
 {
-    // As Typora (a blockquote holding paragraphs and blockquotes): runs of
+    // A blockquote holding paragraphs and blockquotes: runs of
     // lines at one depth are paragraphs, indented by depth, each depth
     // with its own bar beside its lines; an empty ">" line is the gap
     // between paragraphs, not a line of its own.
@@ -331,8 +331,8 @@ void BlockBuilder::code()
 
     Segment code{0, int(m_block.text.size())};
     QString language;
-    // Typora hides the fences of a code block even while it is edited (the
-    // language has a field of its own), but shows them while one is being typed.
+    // The fences of a code block stay hidden even while it is edited (the
+    // language has a field of its own), but show while one is being typed.
     bool showFences = active();
     if (m_block.kind == BlockKind::CodeFence) {
         const FenceInfo info = fenceInfo(m_block.text);
@@ -343,7 +343,7 @@ void BlockBuilder::code()
         const int first = int(m_block.text.indexOf(QLatin1Char('\n')));
         const int last = int(m_block.text.lastIndexOf(QLatin1Char('\n')));
         code = first < last ? Segment{first + 1, last} : Segment{first, first};
-        // Typora shows front matter as plain, muted text, its keys not coloured.
+        // Front matter is plain, muted text, its keys not coloured.
         format.setForeground(m_theme.muted);
     }
     if (showFences && code.start > 0)
@@ -401,7 +401,7 @@ void BlockBuilder::mathBlock()
     const QString latex = m_block.text.mid(info.latex.start, info.latex.end - info.latex.start).trimmed();
     QTextCharFormat format = bodyFormat();
     if (active()) {
-        // Typora's math card: a strip labelled "Math", the source on grey with
+        // The math card: a strip labelled "Math", the source on grey with
         // its TeX coloured, and the formula as it will look under it, all in one frame.
         m_codeMode = true;
         const qreal padX = std::round(8 * m_zoom);

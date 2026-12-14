@@ -20,7 +20,7 @@ MenuStyle::Colors &currentColors()
     return colors;
 }
 
-/// Measurements of Typora's menus, in pixels.
+/// Measurements of the menus, in pixels.
 struct Metrics {
     int row;
     int separator;
@@ -133,7 +133,7 @@ int MenuStyle::styleHint(StyleHint hint, const QStyleOption *option, const QWidg
 {
     switch (hint) {
     case SH_UnderlineShortcut:
-        // Typora never underlines mnemonics; Alt still works.
+        // Mnemonics are never underlined; Alt still works.
         return 0;
     case SH_Menu_Scrollable:
         return 1;
@@ -282,7 +282,7 @@ void MenuStyle::drawControl(ControlElement element, const QStyleOption *option, 
         painter->drawText(QRect(left, r.top(), right - left + 1, r.height()), flags | Qt::AlignRight, shortcut);
     }
     if (item->menuItemType == QStyleOptionMenuItem::SubMenu) {
-        // A thin chevron, as in Typora's menu bar; context menus use a small triangle.
+        // A thin chevron in the menu bar; context menus use a small triangle.
         const qreal x = right - 2;
         const qreal y = r.top() + r.height() / 2.0;
         if (MenuStyle::isContextMenu(widget)) {

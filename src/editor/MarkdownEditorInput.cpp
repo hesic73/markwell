@@ -245,7 +245,7 @@ void MarkdownEditor::mousePressEvent(QMouseEvent *event)
                 return;
             }
         }
-        // Clicking a picture shows its source with the description selected, as in Typora.
+        // Clicking a picture shows its source with the description selected.
         Segment alt;
         if (!(event->modifiers() & Qt::ShiftModifier) && imageDescriptionAt(index, local, alt)) {
             m_anchor = {index, alt.start};
@@ -433,7 +433,7 @@ void MarkdownEditor::focusOutEvent(QFocusEvent *event)
 void MarkdownEditor::changeEvent(QEvent *event)
 {
     QAbstractScrollArea::changeEvent(event);
-    // As Typora: while the window is in the background, the block with the
+    // While the window is in the background, the block with the
     // caret shows as it reads, its syntax hidden.
     if (event->type() == QEvent::ActivationChange && isActiveWindow() != m_reveal) {
         m_reveal = isActiveWindow();

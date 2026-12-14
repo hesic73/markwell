@@ -12,7 +12,7 @@ class QSpinBox;
 namespace ot {
 
 // Small widgets the editor shows over the document, next to the block being
-// edited, as Typora does: the language of a code block, and a table's tools.
+// edited: the language of a code block, and a table's tools.
 
 /// The language of the code block being edited, under its bottom right
 /// corner, with the known languages offered as one types.

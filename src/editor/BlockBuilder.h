@@ -138,7 +138,7 @@ private:
     /// A length from an HTML attribute: percents are of `base`, anything else is pixels.
     qreal imageLength(const QString &given, qreal base) const;
     /// A picture; when it cannot be shown, its description in its place.
-    /// `zoomPercent` is Typora's `style="zoom:N%"`: a scale of the size after
+    /// `zoomPercent` is the `style="zoom:N%"` of an `<img>`: a scale of the size after
     /// width and height, or of the picture's own size when neither is set.
     void image(const QString &target, const QString &alt, const QString &width, const QString &height,
                qreal zoomPercent, const QTextCharFormat &format, int sourceFrom, int sourceTo);
@@ -147,14 +147,14 @@ private:
 
     void inlineNodes(const ContentMap &map, const QList<InlineNode> &nodes, const QTextCharFormat &format, int caret);
     /// What follows a link's text while the caret is in it: the target in the
-    /// link's colour, underlined, and the title in italics, as Typora shows them.
+    /// link's colour, underlined, and the title in italics.
     void linkTail(const ContentMap &map, const InlineNode &node, const QTextCharFormat &format);
     QTextCharFormat styledFormat(const InlineNode &node, QTextCharFormat format) const;
     void inlineContent(const ContentMap &map, const QTextCharFormat &format);
     // ---- Kinds ---------------------------------------------------------------
 
     void paragraph();
-    /// Footnote definitions, as Typora lists them: a muted "[^ 1 ]:" label, the
+    /// Footnote definitions: a muted "[^ 1 ]:" label, the
     /// text a little smaller, and a link back to the reference.
     void footnotes(const QList<FootnoteDefinition> &definitions);
     /// The headings of the document, each a link to its heading, indented by level.
@@ -164,7 +164,7 @@ private:
     void quote();
     void codeText(int from, int to, const QString &language, const QTextCharFormat &format);
     void code();
-    /// LaTeX source coloured as Typora's math editor does: commands, and braces.
+    /// LaTeX source with its commands and braces coloured.
     void texSource(int from, int to, const QTextCharFormat &format);
     void mathBlock();
     void table();
@@ -173,7 +173,7 @@ private:
     void html();
     void finish();
     /// The boxes behind a stretch of text, one for each line it is on. They
-    /// hug the text (Typora's inline code is about 18px tall in 26px lines)
+    /// hug the text (inline code is about 18px tall in 26px lines)
     /// and stand a little out on either side.
     void addBoxes(const Box &box);
 };

@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/open-typora.svg")));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("A Markdown editor in the manner of Typora."));
+    parser.setApplicationDescription(QStringLiteral("A live-preview Markdown editor."));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Markdown files or a folder to open."));

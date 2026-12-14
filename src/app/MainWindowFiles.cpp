@@ -484,7 +484,7 @@ bool MainWindow::maybeSave()
     const bool modified = m_editor->isModified() || m_source->document()->isModified();
     if (!modified)
         return true;
-    // Typora's prompt, inside the window: Save and Discard on the left, Cancel on the right.
+    // Inside the window: Save and Discard on the left, Cancel on the right.
     enum { Cancel, Save, Discard };
     InWindowDialog dialog(this, tr("Save"));
     auto *text = new QLabel(tr("Do you want to save the changes made to this document?\n"

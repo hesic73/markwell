@@ -7,7 +7,7 @@ class QMenu;
 
 namespace ot {
 
-/// Menus drawn as Typora draws them: no mnemonic underlines, a light panel
+/// Menus drawn: no mnemonic underlines, a light panel
 /// with rounded corners and a soft shadow, roomy rows, grey shortcuts. Menus
 /// from the menu bar use larger rows than context menus, which are marked
 /// with markContextMenu().

@@ -48,7 +48,7 @@ void MainWindow::buildMenus()
         const char *label;
         const char *codec;
     };
-    // The names QStringConverter accepts (ICU). The menu shows Typora's labels.
+    // The names QStringConverter accepts (ICU).
     static constexpr EncodingChoice encodingChoices[] = {
         {"UTF-8", "UTF-8"},       {"UTF-16 LE", "UTF-16LE"}, {"UTF-16 BE", "UTF-16BE"},
         {"GB18030", "GB18030"},   {"GBK", "GBK"},             {"Big5", "Big5"},
@@ -175,7 +175,6 @@ void MainWindow::buildMenus()
     action(edit, tr("Find Pre&vious"), QKeySequence(tr("Shift+F3")), [this] { m_find->previous(); });
     action(edit, tr("&Replace..."), QKeySequence(tr("Ctrl+H")), [this] { showFind(true); });
 
-    // Paragraph, in Typora's order.
     QMenu *paragraph = bar->addMenu(tr("&Paragraph"));
     for (int level = 1; level <= 6; ++level) {
         QAction *heading = action(paragraph, tr("Heading %1").arg(level), QKeySequence(tr("Ctrl+%1").arg(level)),
@@ -319,7 +318,7 @@ void MainWindow::buildMenus()
     connect(m_actions.value(QStringLiteral("blockToParagraph")), &QAction::triggered, e, &MarkdownEditor::blockToParagraph);
 
     QMenu *view = bar->addMenu(tr("&View"));
-    // Sidebar entries come before Source Code Mode, as in Typora.
+    // Sidebar entries come before Source Code Mode.
     m_sidebarAction = action(view, tr("Show Si&debar"), QKeySequence(tr("Ctrl+Shift+L")), [this] {
         setSidebarVisible(!m_sidebar->isVisible());
     });

@@ -853,7 +853,7 @@ QList<Segment> caretSegments(const Block &block)
         break;
     }
     case BlockKind::CodeFence: {
-        // As in Typora, the fences stay hidden; the language is edited in a field of its own.
+        // The fences stay hidden; the language is edited in a field of its own.
         const FenceInfo info = fenceInfo(text);
         segments.append(info.codeLines ? info.code : Segment{0, int(text.size())});
         break;

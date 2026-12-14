@@ -15,7 +15,7 @@ namespace ot {
 qreal MarkdownEditor::columnWidth() const
 {
     const qreal pad = m_theme.padding * m_zoom;
-    // Typora's themes widen the column on wide windows.
+    // The column widens on wide windows.
     const int window = this->window() ? this->window()->width() : viewport()->width();
     qreal maxWidth = m_theme.maxWidth;
     if (window >= 1800)

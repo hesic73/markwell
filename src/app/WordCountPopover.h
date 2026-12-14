@@ -8,7 +8,7 @@ class QGridLayout;
 
 namespace ot {
 
-/// Typora's word count popover: the document's minutes of reading, lines,
+/// The word count popover: the document's minutes of reading, lines,
 /// words and characters, and the words and characters of the selection.
 class WordCountPopover : public QFrame
 {

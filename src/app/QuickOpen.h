@@ -35,7 +35,7 @@ struct QuickOpenMatch {
 QList<QuickOpenMatch> filterQuickOpen(const QList<QuickOpenCandidate> &candidates, const QString &query,
                                        int limit = 80);
 
-/// Typora's Quick Open: a field, and the files whose names match it.
+/// Quick Open: a field, and the files whose names match it.
 class QuickOpenPopup : public QFrame
 {
     Q_OBJECT

@@ -67,7 +67,7 @@ void MainWindow::buildSidebar()
     auto *filesLayout = new QVBoxLayout(filesPage);
     filesLayout->setContentsMargins(0, 0, 0, 0);
     filesLayout->setSpacing(0);
-    // The folder itself heads the tree, as Typora's root node.
+    // The folder itself heads the tree.
     m_folderButton = new QToolButton;
     m_folderButton->setObjectName(QStringLiteral("folderRow"));
     m_folderButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -499,7 +499,7 @@ WordCountPopover::Counts MainWindow::counts() const
     counts.words = MarkdownEditor::wordCountOf(blocks);
     counts.characters = MarkdownEditor::characterCountOf(blocks);
     counts.lines = MarkdownEditor::lineCountOf(blocks);
-    // Typora rounds reading time up, at the speed set in Preferences › Appearance.
+    // Reading time rounds up, at the speed set in Preferences › Appearance.
     const int speed = std::max(1, Settings::instance().number(pref::ReadingSpeed));
     counts.minutes = counts.words == 0 ? 0 : (counts.words + speed - 1) / speed;
     if (!isSourceMode() && m_editor->hasSelection()) {
@@ -629,7 +629,7 @@ void MainWindow::updateCounts()
 {
     const int words = isSourceMode() ? MarkdownEditor::wordCountOf(blocksFromMarkdown(m_source->markdown()))
                                      : m_editor->wordCount();
-    // With a selection, as in Typora: "3 / 120 Words".
+    // With a selection: "3 / 120 Words".
     const int selected = isSourceMode() || !m_editor->hasSelection() ? 0 : m_editor->selectionWordCount();
     if (selected > 0)
         m_countButton->setText(tr("%1 / %n Words", nullptr, words).arg(selected));

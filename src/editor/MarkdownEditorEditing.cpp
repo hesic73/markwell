@@ -238,7 +238,7 @@ void MarkdownEditor::insertText(const QString &input)
         text.replace(QLatin1Char('\n'), QLatin1Char(' '));
         text.replace(QLatin1Char('|'), QStringLiteral("\\|"));
     }
-    // Brackets come in pairs, as in Typora, when nothing follows the caret.
+    // Brackets come in pairs, when nothing follows the caret.
     static const QHash<QChar, QChar> pairs = {{QLatin1Char('('), QLatin1Char(')')},
                                               {QLatin1Char('['), QLatin1Char(']')},
                                               {QLatin1Char('{'), QLatin1Char('}')}};

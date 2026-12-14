@@ -120,7 +120,7 @@ void BlockBuilder::inlineNodes(const ContentMap &map, const QList<InlineNode> &n
         case InlineType::Image: {
             const QString alt = plainText(map.text, node.children);
             if (shown) {
-                // The source in monospace, as Typora shows it, the description in the text's colour.
+                // The source in monospace, the description in the text's colour.
                 QTextCharFormat mono = codeFormat(format);
                 content(map, node.start, node.innerStart, markerFormat(mono));
                 mono.setForeground(m_theme.text);
@@ -181,7 +181,7 @@ void BlockBuilder::inlineNodes(const ContentMap &map, const QList<InlineNode> &n
             if (shown) {
                 content(map, node.start, node.end, markerFormat(format));
             } else {
-                // As Typora: the number raised, in the text's colour, on a grey pill.
+                // The number raised, in the text's colour, on a grey pill.
                 QTextCharFormat note = linkFormat(format, QStringLiteral("#fn:") + node.target);
                 note.setForeground(m_theme.text);
                 note.setVerticalAlignment(QTextCharFormat::AlignSuperScript);

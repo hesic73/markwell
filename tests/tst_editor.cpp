@@ -658,7 +658,7 @@ private slots:
         QVERIFY(code[0].left() < r->caretRect(3).left() && code[0].right() > r->caretRect(7).left());
         QCOMPARE(pills.size(), 1);
 
-        // Definitions: Typora's "[^ 1 ]:" label and a link back.
+        // Definitions: a "[^ 1 ]:" label and a link back.
         block.text = QStringLiteral("[^1]: First.\n[^2]: Second.");
         r = renderBlock(block, context);
         const QString shown = r->doc->toPlainText();
@@ -699,9 +699,8 @@ private slots:
         }
     }
 
-    void countsMatchTypora()
+    void countsOfTheSurveyDocument()
     {
-        // The survey document, whose counts were read off Typora 1.9.3.
         QFile file(QStringLiteral(OT_TEST_DATA "/survey.md"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         auto e = make(QString::fromUtf8(file.readAll()));

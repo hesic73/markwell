@@ -96,9 +96,8 @@ int MarkdownEditor::replaceAll(const QString &replacement)
 
 namespace {
 
-/// The text Typora counts words in, block by block: what each block shows,
-/// with inline syntax kept (Typora keeps it in hidden elements, and counts
-/// it) and block syntax (markers, fences, pipes) left out.
+/// The text words are counted in, block by block: what each block shows,
+/// with inline syntax kept and block syntax (markers, fences, pipes) left out.
 QString countedText(const Block &block)
 {
     switch (block.kind) {
@@ -106,7 +105,7 @@ QString countedText(const Block &block)
         if (isTableOfContents(block))
             return QStringLiteral("toc");
         if (block.text.startsWith(QLatin1String("[^"))) {
-            // Footnote definitions are shown with a back-link ("↩"), which Typora counts as a word.
+            // Footnote definitions are shown with a back-link ("↩"), which counts as a word.
             const QList<FootnoteDefinition> definitions = footnoteDefinitions(block.text);
             if (!definitions.isEmpty())
                 return block.text + QString(QStringLiteral(" ↩")).repeated(definitions.size());
@@ -129,7 +128,7 @@ QString countedText(const Block &block)
         return out;
     }
     case BlockKind::CodeFence: {
-        // As in Typora, the language counts, written as a fence.
+        // The language counts, written as a fence.
         const FenceInfo info = fenceInfo(block.text);
         const QString code = block.text.mid(info.code.start, info.code.end - info.code.start);
         if (info.language.isEmpty())
@@ -156,7 +155,7 @@ QString countedText(const Block &block)
 }
 
 /// Han, kana, hangul and the other scripts written without spaces: each
-/// character is a word. (The ranges are Typora's.)
+/// character is a word.
 /// ASCII punctuation and CJK punctuation: a word made of these alone ("-",
 /// "->", "---") is syntax or decoration, not a word.
 bool isPunctuation(QChar c)
@@ -180,8 +179,8 @@ bool isAsciiWordChar(QChar c)
     return (u >= u'a' && u <= u'z') || (u >= u'A' && u <= u'Z') || (u >= u'0' && u <= u'9') || u == u'_';
 }
 
-/// Words as Typora counts them: its word-count function, redone without
-/// regular expressions so that long documents count fast.
+/// The number of words, counted without regular expressions so that long
+/// documents count fast.
 int countWords(QStringView text)
 {
     int words = 0;
@@ -197,7 +196,7 @@ int countWords(QStringView text)
             ++i;
             continue;
         }
-        // A run between spaces (CJK characters end it too, as they become spaces in Typora).
+        // A run between spaces (CJK characters end it too).
         const qsizetype start = i;
         while (i < size && !text[i].isSpace() && !isCjk(text[i]))
             ++i;
@@ -247,7 +246,7 @@ int MarkdownEditor::characterCount() const
 
 int MarkdownEditor::characterCountOf(const QList<Block> &blocks)
 {
-    // Typora counts the characters of the Markdown file, syntax and line breaks included.
+    // The characters of the Markdown file, syntax and line breaks included.
     return int(serializeBlocks(blocks).size());
 }
 
@@ -258,7 +257,7 @@ int MarkdownEditor::lineCount() const
 
 int MarkdownEditor::lineCountOf(const QList<Block> &blocks)
 {
-    // The lines of the file, the empty one after the last line break included, as in Typora.
+    // The lines of the file, the empty one after the last line break included.
     return int(serializeBlocks(blocks).count(QLatin1Char('\n'))) + 1;
 }
 

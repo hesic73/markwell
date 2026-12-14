@@ -81,7 +81,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_splitter->addWidget(content);
     m_splitter->setStretchFactor(1, 1);
     m_splitter->setSizes({269, 1000});
-    // The Preferences page takes the document's place, as in Typora.
+    // The Preferences page takes the document's place.
     m_central = new QStackedWidget;
     m_central->addWidget(m_splitter);
     setCentralWidget(m_central);
@@ -91,7 +91,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_editor->setImageSaver([this](const QImage &image) { return savePastedImage(image); });
     m_editor->setImagePathMapper([this](const QString &path) { return imagePathFor(path); });
     m_editor->setContextMenuBuilder([this](QMenu *menu, const QPoint &point) { fillContextMenu(menu, point); });
-    // The table toolbar's "More Actions" shows the Table menu's commands, as Typora's.
+    // The table toolbar's "More Actions" shows the Table menu's commands.
     m_editor->setTableMenuBuilder([this](QMenu *menu) {
         MenuStyle::markContextMenu(menu);
         const QList<QAction *> actions = m_tableMenu->actions();
@@ -259,7 +259,7 @@ void MainWindow::applySetting(const QString &key)
         m_editor->setTypewriterMode(settings.flag(TypewriterMode));
         m_typewriterAction->setChecked(settings.flag(TypewriterMode));
     } else if (is(CollapsibleOutline)) {
-        // Typora's outline is flat unless asked to fold.
+        // The outline is flat unless asked to fold.
         m_outline->setCollapsible(settings.flag(CollapsibleOutline));
     } else if (is(ImageRelative)) {
         m_editor->setPreferRelativeImagePaths(settings.flag(ImageRelative));
@@ -309,7 +309,7 @@ void MainWindow::applyChrome()
         "#menuButtons QToolButton { border: 1px solid %7; border-radius: 3px; background: %1; }"
         "#menuButtons QToolButton:hover { background: %5; }"
         "QSplitter::handle { background: %7; }"
-        // Typora's scroll bars: an 8 px grey thumb, no arrows.
+        // Scroll bars: an 8 px grey thumb, no arrows.
         "QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }"
         "QScrollBar::handle:vertical { background: %8; border-radius: 4px; min-height: 30px; margin: 1px; }"
         "QScrollBar::handle:vertical:hover { background: %9; }"
@@ -343,7 +343,7 @@ void MainWindow::applyChrome()
         m_wordCount->setTheme(t);
     if (m_quickOpen)
         m_quickOpen->setTheme(t);
-    // The sidebar's lists draw their own bands, as Typora's.
+    // The sidebar's lists draw their own bands.
     SidebarColors side;
     side.text = sideText;
     side.muted = faint;
@@ -425,7 +425,7 @@ void MainWindow::setSourceMode(bool on)
         m_source->setCaretOffset(m_editor->caretOffset());
         m_stack->setCurrentWidget(m_source);
         m_source->setFocus();
-        // Typora hides the sidebar for source mode and brings it back on exit.
+        // The sidebar hides for source mode and comes back on exit.
         m_sidebar->setVisible(false);
         m_sidebarAction->setChecked(false);
     } else {
@@ -530,11 +530,11 @@ void MainWindow::alert(const QString &title, const QString &text)
 
 void MainWindow::insertTableDialog()
 {
-    // Typora's dialog: columns and rows, the header row counted among the rows.
+    // Columns and rows, the header row counted among the rows.
     InWindowDialog dialog(this, tr("Insert Table"));
     auto *fields = new QHBoxLayout;
     fields->setSpacing(10);
-    // Plain fields, as Typora's, that take whole numbers only.
+    // Plain fields, that take whole numbers only.
     auto *columns = new QLineEdit(QStringLiteral("3"));
     columns->setValidator(new QIntValidator(1, 30, columns));
     auto *rows = new QLineEdit(QStringLiteral("4"));

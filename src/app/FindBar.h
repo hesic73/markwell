@@ -13,7 +13,7 @@ namespace ot {
 class MarkdownEditor;
 class SourceEditor;
 
-/// Find and replace, docked above the document as in Typora: a "Search ▾"
+/// Find and replace, docked above the document: a "Search ▾"
 /// switch that opens the replace row, the options inside the search field,
 /// ⌃ ⌄ to step through matches, an "i / n" counter and ×.
 class FindBar : public QWidget

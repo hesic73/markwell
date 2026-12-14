@@ -148,7 +148,7 @@ private:
         bool enabled = true;
     };
     void fillContextMenu(QMenu *menu, const QPoint &point);
-    /// A row of icon buttons in a menu, as Typora's.
+    /// A row of icon buttons in a menu.
     void addButtonRow(QMenu *menu, const QList<MenuButton> &buttons, int columns);
     void copyAsPlainText();
     void copyAsHtmlCode();

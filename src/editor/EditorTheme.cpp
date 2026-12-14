@@ -54,7 +54,7 @@ QStringList available(const QStringList &families)
 void setCodeColors(EditorTheme &t, bool dark)
 {
     if (dark) {
-        // Typora Night's code colours.
+        // Night's code colours.
         t.hlKeyword = QColor(0xc8, 0x8f, 0xd0);
         t.hlString = QColor(0xd2, 0x6b, 0x6b);
         t.hlNumber = QColor(0x64, 0xab, 0x8f);
@@ -66,7 +66,7 @@ void setCodeColors(EditorTheme &t, bool dark)
         t.hlBuiltin = QColor(0xf3, 0xb3, 0xf8);
         t.hlOperator = t.codeText;
     } else {
-        // The colours of CodeMirror's default theme, which Typora's code blocks use.
+        // The colours of CodeMirror's default theme.
         t.hlKeyword = QColor(0x77, 0x00, 0x88);
         t.hlString = QColor(0xaa, 0x11, 0x11);
         t.hlNumber = QColor(0x11, 0x66, 0x44);

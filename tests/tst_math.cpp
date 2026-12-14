@@ -327,7 +327,6 @@ private slots:
 
     void autoNumberingOffByDefault()
     {
-        // As in Typora: Preferences > Markdown > Math > Auto numbering.
         const Settings::Definition *def = Settings::definition(pref::MathNumbering);
         QVERIFY(def != nullptr);
         QCOMPARE(def->fallback.toBool(), false);

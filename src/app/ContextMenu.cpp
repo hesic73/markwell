@@ -1,4 +1,4 @@
-// The editor's context menu, as Typora builds it. Part of MainWindow.
+// The editor's context menu. Part of MainWindow.
 
 #include "Exporter.h"
 #include "Icons.h"
@@ -98,7 +98,6 @@ QString imageMarkdown(const ImageAt &image, const QString &source, bool html, co
 {
     if (!html)
         return QStringLiteral("![%1](%2)").arg(image.alt, source);
-    // Typora's form, so that files read the same in both.
     QString tag = QStringLiteral("<img src=\"%1\" alt=\"%2\"").arg(source.toHtmlEscaped(), image.alt.toHtmlEscaped());
     if (!zoom.isEmpty())
         tag += QStringLiteral(" style=\"zoom:%1;\"").arg(zoom);
@@ -125,7 +124,7 @@ QString latexOf(const Block &block)
 
 QString blockMenuTitle(const MarkdownEditor *editor)
 {
-    // Named after the block, as Typora's: "Heading 2", "Code Fences", ...
+    // Named after the block: "Heading 2", "Code Fences", ...
     switch (editor->caretKind()) {
     case BlockKind::Heading:
         return QObject::tr("Heading %1").arg(editor->caretHeadingLevel());
@@ -177,7 +176,7 @@ void MainWindow::addButtonRow(QMenu *menu, const QList<MenuButton> &buttons, int
 
 void MainWindow::fillContextMenu(QMenu *menu, const QPoint &point)
 {
-    // Typora's menu: what is under the pointer first, then the edit buttons,
+    // What is under the pointer first, then the edit buttons,
     // Copy / Paste As, the formatting buttons, and the block's own submenu.
     MarkdownEditor *e = m_editor;
     MenuStyle::markContextMenu(menu);
@@ -245,7 +244,7 @@ void MainWindow::fillContextMenu(QMenu *menu, const QPoint &point)
         for (const char *percent : {"25%", "33%", "50%", "67%", "80%", "100%", "150%", "200%"}) {
             const QString value = QString::fromLatin1(percent);
             QAction *a = zoom->addAction(tr("Zoom %1").arg(value), this, [image, value, rewrite] {
-                // As Typora: 100% is the plain picture, other sizes an <img> with a zoom style.
+                // 100% is the plain picture, other sizes an <img> with a zoom style.
                 const bool plain = value == QLatin1String("100%");
                 rewrite(imageMarkdown(image, image.source, !plain || image.html, plain ? QString() : value));
             });
@@ -347,7 +346,7 @@ void MainWindow::fillContextMenu(QMenu *menu, const QPoint &point)
                      4);
     }
     if (kind == BlockKind::ListItem) {
-        // Typora's extra row for lists: outdent and indent, two wide buttons.
+        // An extra row for lists: outdent and indent, two wide buttons.
         addButtonRow(menu, {{QStringLiteral("outdent"), tr("Outdent (%1)").arg(QStringLiteral("Ctrl+[")),
                              [e] { e->indentList(false); }, true},
                             {QStringLiteral("indent"), tr("Indent (%1)").arg(QStringLiteral("Ctrl+]")),

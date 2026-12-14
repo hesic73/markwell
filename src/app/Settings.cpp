@@ -19,7 +19,6 @@ Settings &Settings::instance()
 const QList<Settings::Definition> &Settings::definitions()
 {
     using namespace pref;
-    // Defaults follow Typora 1.9 where it has the setting.
     static const QList<Definition> all = {
         {Theme, QStringLiteral("Github")},
         {Zoom, 1.0},

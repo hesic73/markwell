@@ -14,7 +14,7 @@ class QToolButton;
 
 namespace ot {
 
-/// Typora's in-window notice under the menu bar: a bell, a message with a
+/// An in-window notice under the menu bar: a bell, a message with a
 /// line of detail, optional actions, "Do not show again" and Dismiss.
 class NotificationBar : public QWidget
 {

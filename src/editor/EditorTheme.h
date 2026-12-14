@@ -7,8 +7,7 @@
 
 namespace ot {
 
-/// How the document looks. The names and colours follow the themes that ship
-/// with Typora, redrawn from their published values.
+/// How the document looks.
 struct EditorTheme {
     QString name;
     bool dark = false;

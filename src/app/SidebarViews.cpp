@@ -7,7 +7,7 @@ namespace ot {
 
 namespace {
 
-/// Typora marks rows across the whole sidebar, not from the indentation on.
+/// Rows are marked across the whole sidebar, not from the indentation on.
 QStyleOptionViewItem paintBand(QPainter *painter, const QStyleOptionViewItem &option, const QWidget *viewport,
                                const SidebarColors &colors, bool current, bool bar)
 {
@@ -111,7 +111,7 @@ void OutlineTree::setCollapsible(bool on)
 
 void OutlineTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    // The heading the caret is under is bold; no band, as in Typora.
+    // The heading the caret is under is bold; no band.
     const bool current = index.row() == currentIndex().row() && index.parent() == currentIndex().parent()
         && currentIndex().isValid();
     SidebarColors colors = m_colors;

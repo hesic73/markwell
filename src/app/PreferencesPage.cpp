@@ -115,7 +115,7 @@ void PreferencesPage::setTheme(const EditorTheme &t)
     const QColor selected = t.dark ? t.sidebarActive.lighter(140) : QColor(0x99, 0x99, 0x99);
     const QColor button = t.dark ? t.sidebarActive : QColor(0xf4, 0xf4, 0xf4);
     // Text and the check boxes' look come from the palette; the style sheet
-    // only sizes and colours what Typora draws differently from Qt.
+    // only sizes and colours what differs from Qt's own look.
     QPalette palette = this->palette();
     palette.setColor(QPalette::Window, page);
     palette.setColor(QPalette::WindowText, text);
