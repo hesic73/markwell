@@ -66,7 +66,6 @@ private:
     QWidget *addButton(QBoxLayout *row, const QString &text, std::function<void()> slot);
     void addHint(QBoxLayout *row, const QString &text);
     /// Disables a control whose setting is not acted on yet.
-    void markSupport(QWidget *control, const char *key);
     void refresh(const QString &key);
     void build();
 

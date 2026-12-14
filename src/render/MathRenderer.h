@@ -99,8 +99,8 @@ public:
 /// do change the layout; they are part of the engine's cache key.
 namespace math {
 
-/// False when the math fonts could not be found; formulas then stay as text.
-bool available();
+/// Ends the program when the math font is not installed.
+void requireFont();
 
 /// Whether braces, environments and \left/\right pairs balance (and no trailing ^/_).
 bool isComplete(const QString &latex);
@@ -108,7 +108,7 @@ bool isComplete(const QString &latex);
 /// Typesets LaTeX once per (latex, display, equationNumber, labelContext) and, only
 /// when the source contains `multline`, the column width in em snapped to 0.5em.
 /// `pixelSize` and `color` are applied at draw time and do not enter the cache key.
-/// Returns nullptr when fonts are unavailable or the source is empty.
+/// Returns nullptr when the source is empty or lays out to nothing.
 std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal pixelSize = 1.0,
                                        const QColor &color = Qt::black, const MathTypesetOptions &options = {});
 

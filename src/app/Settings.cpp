@@ -19,8 +19,7 @@ Settings &Settings::instance()
 const QList<Settings::Definition> &Settings::definitions()
 {
     using namespace pref;
-    // Defaults follow Typora 1.9 where it has the setting, and what this
-    // program already did where the two differ for good reason.
+    // Defaults follow Typora 1.9 where it has the setting.
     static const QList<Definition> all = {
         {Theme, QStringLiteral("Github")},
         {Zoom, 1.0},
@@ -42,51 +41,17 @@ const QList<Settings::Definition> &Settings::definitions()
         {LineEnding, QStringLiteral("lf")},
         {FocusMode, false},
         {TypewriterMode, false},
-        // The editor always keeps the caret centred in typewriter mode.
-        {TypewriterCentered, true, false},
-        {IndentSize, 2, false},
-        {PrettyIndent, false, false},
-        {AutoPairBrackets, true, false},
-        {AutoPairMarkdown, false, false},
-        {SourceOnFocus, false, false},
-        {CopyPlainSource, true, false},
-        {CopyWholeLine, false, false},
 
         // Pasted pictures are always written somewhere; "none" keeps them next
-        // to the document in ./assets, which is what this program did before.
+        // to the document in ./assets.
         {ImageInsert, QStringLiteral("none")},
         {ImageFolder, QStringLiteral("./assets")},
         {ImageApplyLocal, true},
-        {ImageApplyOnline, false, false},
         {ImageRelative, true},
         {ImageDotSlash, false},
         {ImageEscape, false},
 
-        {StrictMode, true, false},
-        {HeadingStyle, QStringLiteral("atx"), false},
-        {BulletMarker, QStringLiteral("-"), false},
-        {OrderedStyle, QStringLiteral("increment"), false},
-        {AutoLinks, true, false},
-        {InlineMath, true, false},
-        {CodeMath, true, false},
-        {Subscript, true, false},
-        {Superscript, true, false},
-        {Highlight, true, false},
-        {Alerts, true, false},
-        {SmartPunctuation, QStringLiteral("input"), false},
-        {SmartQuotes, false, false},
-        {SmartDashes, false, false},
-        {CodeLineNumbers, false, false},
-        {CodeWrap, true, false},
-        {CodeShiftTab, false, false},
-        {CodeIndent, 4, false},
-        {CodeLanguage, QString(), false},
-        {MathLineBreak, true, false},
         {MathNumbering, false},
-        {MathExport, QStringLiteral("svg"), false},
-        {FirstLineIndent, false, false},
-        {VisibleBreaks, true, false},
-        {PreserveBreaks, true, false},
 
         {PdfPaper, QStringLiteral("A4")},
         {PdfMargin, 18},
@@ -110,8 +75,6 @@ const QList<Settings::Definition> &Settings::definitions()
         {SeparateDarkTheme, false},
         {DarkTheme, QStringLiteral("Night")},
 
-        // There are no translations yet.
-        {Language, QString(), false},
     };
     return all;
 }

@@ -58,8 +58,8 @@ sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
 - **Code blocks** are coloured for C, C++, Python, JavaScript/TypeScript, Rust,
   Go, Java, shell, JSON, YAML, HTML/XML, CSS, SQL, diff and more. Enter keeps
   the line's indentation; Tab indents.
-- **Math.** `$...$` inline and `$$...$$` blocks, typeset with mathset (the
-  engine previously published as ot-math). A dollar amount such as "$5 and $10"
+- **Math.** `$...$` inline and `$$...$$` blocks, typeset with mathset. A dollar
+  amount such as "$5 and $10"
   stays text. `multline` and `multlined` spread across the column (the editor's
   content width, the PDF page, or the HTML content width). `MATHSET_FONTS` may
   name the math font file or a directory that
@@ -94,9 +94,10 @@ sudo apt install ./build-release/open-typora_0.1.0_amd64.deb
 - Word, character and line counts in the footer (with the selection's count while selecting), autosave, recent files, and
   reloading when the file changes on disk.
 
-Files are read and written as UTF-8. A file opened and saved without edits
-comes back the same, apart from line endings (written as `\n`) and blank lines
-at its start and end.
+Files are read as UTF-8 and saved in the encoding they were read in. A file
+that is not UTF-8 opens as Latin-1 with a notice; File › Reopen with Encoding
+reads it in another encoding. A file opened and saved without edits comes back
+the same, apart from blank lines at its start and end.
 
 ## Shortcuts
 

@@ -183,6 +183,106 @@ private slots:
         QCOMPARE(e->markdown(), QStringLiteral("hello world\n"));
     }
 
+    void undoRestoresEditsMadeThroughBlockReferences()
+    {
+        auto e = make(QStringLiteral("hello world\n"));
+        e->setCaret({0, 11}, {0, 6});
+        e->toggleBold();
+        e->undo();
+        QCOMPARE(e->markdown(), QStringLiteral("hello world\n"));
+
+        e->setCaret({0, 11});
+        QTest::keyClick(e.get(), Qt::Key_Backspace);
+        QCOMPARE(e->markdown(), QStringLiteral("hello worl\n"));
+        e->undo();
+        QCOMPARE(e->markdown(), QStringLiteral("hello world\n"));
+    }
+
+    void enterInTableKeepsTheSelectedCell()
+    {
+        const QString table = QStringLiteral("| a | b |\n| --- | --- |\n| c | d |\n");
+        auto e = make(table);
+        e->setCaret({0, 2});
+        QTest::keyClick(e.get(), Qt::Key_Tab);
+        QVERIFY(e->hasSelection());
+        QTest::keyClick(e.get(), Qt::Key_Return);
+        QCOMPARE(e->markdown(), table);
+        QVERIFY(!e->isModified());
+    }
+
+    void deletingAcrossTableCellsKeepsTheColumns()
+    {
+        auto e = make(QStringLiteral("| ab | cd |\n| --- | --- |\n| e | f |\n"));
+        e->setCaret({0, 8}, {0, 3});
+        QTest::keyClick(e.get(), Qt::Key_Backspace);
+        QCOMPARE(e->markdown(), QStringLiteral("| a | d |\n| --- | --- |\n| e | f |\n"));
+    }
+
+    void replaceAllTakesTheReplacementLiterally()
+    {
+        auto e = make(QStringLiteral("alpha beta\n"));
+        e->setSearch(QStringLiteral("alpha"), {});
+        QCOMPARE(e->replaceAll(QStringLiteral("\\alpha")), 1);
+        QCOMPARE(e->markdown(), QStringLiteral("\\alpha beta\n"));
+    }
+
+    void regexReplaceSkipsEmptyMatchesAndExpandsGroups()
+    {
+        auto e = make(QStringLiteral("axb\n"));
+        MarkdownEditor::FindOptions options;
+        options.regex = true;
+        e->setSearch(QStringLiteral("x*"), options);
+        QCOMPARE(e->replaceAll(QStringLiteral("-")), 1);
+        QCOMPARE(e->markdown(), QStringLiteral("a-b\n"));
+
+        e->setSearch(QStringLiteral("(a)-(b)"), options);
+        QCOMPARE(e->replaceAll(QStringLiteral("\\2+\\1")), 1);
+        QCOMPARE(e->markdown(), QStringLiteral("b+a\n"));
+    }
+
+    void indentingAListItemKeepsTheCaretOnItsContinuationLine()
+    {
+        auto e = make(QStringLiteral("- one\n- abc\n  def\n"));
+        e->setCaret({1, 11});
+        QTest::keyClick(e.get(), Qt::Key_Tab);
+        QCOMPARE(e->blocks()[1].text, QStringLiteral("  - abc\n    def"));
+        QCOMPARE(e->caret().offset, 15);
+    }
+
+    void changingTheListKindKeepsNesting()
+    {
+        auto e = make(QStringLiteral("- a\n  - b\n"));
+        e->setCaret({1, 5});
+        e->toggleList(true, false);
+        QCOMPARE(e->markdown(), QStringLiteral("- a\n  1. b\n"));
+    }
+
+    void footnoteGoesWhereTheSelectionEnds()
+    {
+        auto e = make(QStringLiteral("a\n\nlonger line\n"));
+        e->setCaret({0, 1}, {1, 11});
+        e->insertFootnote();
+        QCOMPARE(e->markdown(), QStringLiteral("a\n\nlonger line[^1]\n\n[^1]: \n"));
+    }
+
+    void editAfterSavingAMarkedDocumentIsAModification()
+    {
+        auto e = make(QStringLiteral("a\n\n---\n"));
+        e->markModified();
+        e->markSaved();
+        e->setCaret({1, 3});
+        QTest::keyClick(e.get(), Qt::Key_Backspace);
+        QVERIFY(e->isModified());
+    }
+
+    void languageFieldKeepsTheRestOfTheInfoString()
+    {
+        auto e = make(QStringLiteral("```python title=x\ncode\n```\n"));
+        e->setCaret({0, 18});
+        e->setCodeLanguage(QStringLiteral("rust"));
+        QCOMPARE(e->markdown(), QStringLiteral("```rust title=x\ncode\n```\n"));
+    }
+
     void undoRedo()
     {
         auto e = make();

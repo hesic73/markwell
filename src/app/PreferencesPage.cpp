@@ -28,11 +28,6 @@ namespace {
 
 constexpr int LabelWidth = 226;
 
-QString notSupported()
-{
-    return QObject::tr("Not supported yet: open-typora keeps this setting but does not act on it.");
-}
-
 } // namespace
 
 PreferencesPage::PreferencesPage(QWidget *parent)
@@ -278,15 +273,6 @@ QVBoxLayout *PreferencesPage::addRow(const QString &label, const QString &note)
     return controls;
 }
 
-void PreferencesPage::markSupport(QWidget *control, const char *key)
-{
-    const Settings::Definition *d = Settings::definition(QLatin1StringView(key));
-    if (d && !d->implemented) {
-        control->setEnabled(false);
-        control->setToolTip(notSupported());
-    }
-}
-
 void PreferencesPage::addCheck(QBoxLayout *row, const char *key, const QString &text)
 {
     auto *box = new QCheckBox(text);
@@ -296,7 +282,6 @@ void PreferencesPage::addCheck(QBoxLayout *row, const char *key, const QString &
         const QSignalBlocker blocker(box);
         box->setChecked(Settings::instance().flag(key));
     });
-    markSupport(box, key);
     row->addWidget(box);
     m_rows.last().text += QLatin1Char(' ') + text;
 }
@@ -324,7 +309,6 @@ void PreferencesPage::addCombo(QBoxLayout *row, const char *key, const QList<QPa
         Settings::instance().setValue(key, combo->itemData(index));
     });
     m_refreshers.insert(QString::fromLatin1(key), select);
-    markSupport(combo, key);
     if (label.isEmpty()) {
         combo->setMinimumWidth(300);
         row->addWidget(combo);
@@ -352,7 +336,6 @@ void PreferencesPage::addRadios(QBoxLayout *row, const char *key, const QList<QP
         group->addButton(button);
         buttons.append(button);
         line->addWidget(button);
-        markSupport(button, key);
         connect(button, &QRadioButton::toggled, this, [key, value](bool on) {
             if (on)
                 Settings::instance().setValue(key, value);
@@ -382,7 +365,6 @@ QLineEdit *PreferencesPage::addField(QBoxLayout *row, const char *key, const QSt
         if (field->text() != Settings::instance().text(key))
             field->setText(Settings::instance().text(key));
     });
-    markSupport(field, key);
     if (label.isEmpty()) {
         row->addWidget(field);
     } else {
@@ -414,19 +396,17 @@ void PreferencesPage::addNumber(QBoxLayout *row, const char *key, int minimum, i
     field->setObjectName(QStringLiteral("prefsField"));
     field->setValidator(new QIntValidator(minimum, maximum, field));
     field->setFixedWidth(60);
-    connect(field, &QLineEdit::textEdited, this, [field, key, minimum, maximum](const QString &text) {
+    connect(field, &QLineEdit::textEdited, this, [key, minimum, maximum](const QString &text) {
         bool ok = false;
         const int value = text.toInt(&ok);
         if (ok && value >= minimum && value <= maximum)
             Settings::instance().setValue(key, value);
-        Q_UNUSED(field);
     });
     m_refreshers.insert(QString::fromLatin1(key), [field, key] {
         const QString text = QString::number(Settings::instance().number(key));
         if (field->text() != text)
             field->setText(text);
     });
-    markSupport(field, key);
     line->addWidget(field);
     if (!suffix.isEmpty())
         line->addWidget(new QLabel(suffix));
@@ -459,7 +439,6 @@ void PreferencesPage::addText(QBoxLayout *row, const char *key, const QString &l
             edit->setPlainText(Settings::instance().text(key));
         }
     });
-    markSupport(edit, key);
     line->addWidget(edit, 1);
     row->addLayout(line);
     m_rows.last().text += QLatin1Char(' ') + label;
@@ -541,22 +520,10 @@ void PreferencesPage::build()
 
     // ---- Editor
     addPane(tr("Editor"));
-    row = addRow(tr("Indent Size on Save"), tr("only apply to quotes and lists created from menu bar or hybrid view"));
-    addCombo(row, IndentSize, Items{{QStringLiteral("2"), 2}, {QStringLiteral("4"), 4}});
-    addCheck(row, PrettyIndent, tr("Pretty indentation"));
-    row = addRow(tr("Auto Pair"));
-    addCheck(row, AutoPairBrackets, tr("Auto pair brackets and quotes"));
-    addCheck(row, AutoPairMarkdown, tr("Auto pair common Markdown syntax"));
-    row = addRow(tr("Live Rendering"));
-    addCheck(row, SourceOnFocus, tr("Display source for simple blocks (including headings, etc.) on focus"));
-    row = addRow(tr("Default Copy Behavior"), tr("(Ctrl+C)"));
-    addCheck(row, CopyPlainSource, tr("Copy Markdown source as plain text"));
-    addCheck(row, CopyWholeLine, tr("Copy or cut the whole lines that have cursors on them, if there is no selection"));
     row = addRow(tr("Default Line Ending"), tr("Line ending for new file"));
     addRadios(row, LineEnding, Items{{tr("LF (Unix Style)"), QStringLiteral("lf")},
                                      {tr("CRLF (Windows Style)"), QStringLiteral("crlf")}});
     row = addRow(tr("Typewriter Mode"));
-    addCheck(row, TypewriterCentered, tr("Always keep caret in middle of screen when typewriter mode is enabled"));
     addButton(row, tr("Turn off Typewriter / Focus Mode"), [this] { emit turnOffModesRequested(); });
 
     // ---- Image
@@ -577,7 +544,6 @@ void PreferencesPage::build()
         m_refreshers.insert(QString::fromLatin1(ImageInsert), enable);
     }
     addCheck(row, ImageApplyLocal, tr("Apply above rules to local images"));
-    addCheck(row, ImageApplyOnline, tr("Apply above rules to online images"));
     addHint(row, tr("Pasted pictures are always saved: next to the document in ./assets unless a rule above says "
                     "where."));
     row = addRow(tr("Preferred Image Syntax"));
@@ -591,51 +557,11 @@ void PreferencesPage::build()
         m_refreshers.insert(QString::fromLatin1(ImageRelative), enable);
     }
 
-    // ---- Markdown: most of these are not acted on yet, apart from MathNumbering.
+    // ---- Markdown
     addPane(tr("Markdown"));
-    m_paneLayout->insertWidget(1, new QLabel(tr("(Disabled options are kept, but not supported by the editor yet.)")));
-    row = addRow(tr("Syntax Preference"), tr("only apply to quotes and lists created from menu bar or hybrid view"));
-    addCheck(row, StrictMode, tr("Strict Mode"));
-    addCombo(row, HeadingStyle, Items{{tr("atx (#)"), QStringLiteral("atx")}, {tr("setext (===)"), QStringLiteral("setext")}},
-             tr("Heading Style"));
-    addCombo(row, BulletMarker, Items{{QStringLiteral("-"), QStringLiteral("-")}, {QStringLiteral("*"), QStringLiteral("*")},
-                                      {QStringLiteral("+"), QStringLiteral("+")}},
-             tr("Unordered List"));
-    addCombo(row, OrderedStyle, Items{{QStringLiteral("1. ··· 2. ··· 3. ···"), QStringLiteral("increment")},
-                                      {QStringLiteral("1. ··· 1. ··· 1. ···"), QStringLiteral("same")}},
-             tr("Ordered List"));
-    row = addRow(tr("Syntax Support"));
-    addCheck(row, AutoLinks, tr("Auto Links (e.g: https://typora.io)"));
-    addCheck(row, InlineMath, tr("Inline Math (e.g: $\\LaTeX$)"));
-    addCheck(row, CodeMath, tr("Code Block Math (```math code block)"));
-    addCheck(row, Subscript, tr("Subscript (e.g: H~2~O)"));
-    addCheck(row, Superscript, tr("Superscript (e.g: X^2^)"));
-    addCheck(row, Highlight, tr("Highlight (e.g: ==key==)"));
-    addCheck(row, Alerts, tr("Github Style Alert"));
-    row = addRow(tr("Smart Punctuation"));
-    addCombo(row, SmartPunctuation,
-             Items{{tr("Convert on Input"), QStringLiteral("input")},
-                   {tr("Convert on Rendering"), QStringLiteral("render")},
-                   {tr("Disabled"), QStringLiteral("off")}});
-    addCheck(row, SmartQuotes, tr("Smart Quotes"));
-    addCheck(row, SmartDashes, tr("Smart Dashes"));
-    row = addRow(tr("Code Fences"));
-    addCheck(row, CodeLineNumbers, tr("Display line numbers for code fences"));
-    addCheck(row, CodeWrap, tr("Auto wrap long lines"));
-    addCheck(row, CodeShiftTab, tr("Use Shift+Tab to auto indent selected code"));
-    addCombo(row, CodeIndent, Items{{QStringLiteral("2"), 2}, {QStringLiteral("4"), 4}, {QStringLiteral("8"), 8}},
-             tr("Indent Size for Code"));
-    addField(row, CodeLanguage, tr("(None)"), tr("Default Code Language"));
     row = addRow(tr("Math"));
-    addCheck(row, MathLineBreak, tr("Apply Line Break at \\\\ and \\newline"));
     addCombo(row, MathNumbering, Items{{tr("No Automatic Equation Numbering"), false}, {tr("Number All Equations"), true}},
              tr("Auto Numbering Math Equations"));
-    addCombo(row, MathExport, Items{{tr("Use Rendered SVG"), QStringLiteral("svg")}, {tr("Use MathML"), QStringLiteral("mathml")}},
-             tr("When copy / export as HTML"));
-    row = addRow(tr("Whitespace / Line Break"));
-    addCheck(row, FirstLineIndent, tr("Indent first line of paragraphs"));
-    addCheck(row, VisibleBreaks, tr("Visible <br/>"));
-    addCheck(row, PreserveBreaks, tr("Preserve single line break"));
 
     // ---- Export
     addPane(tr("Export"));
@@ -700,8 +626,6 @@ void PreferencesPage::build()
 
     // ---- General
     addPane(tr("General"));
-    row = addRow(tr("Language"), tr("(applied after restart)"));
-    addCombo(row, Language, Items{{tr("System Language"), QString()}});
     row = addRow(tr("Dialogs"));
     addButton(row, tr("Reset All Dialog Warnings"), [] { Settings::instance().resetNotices(); });
 

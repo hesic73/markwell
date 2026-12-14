@@ -52,7 +52,7 @@ QString resolveMathFont()
         if (!found.isEmpty())
             return found;
     }
-    return {};
+    qFatal("No math font (latinmodern-math.otf) in any of: %s", qPrintable(candidates.join(QStringLiteral(", "))));
 }
 
 struct MathState {
@@ -61,19 +61,15 @@ struct MathState {
 
     MathState()
     {
-        const QString fontPath = resolveMathFont();
-        if (fontPath.isEmpty())
-            return;
         mathset::Engine::Config config;
-        config.fonts.mathFont = fontPath.toStdString();
+        config.fonts.mathFont = resolveMathFont().toStdString();
         config.cacheEntries = CacheEntries;
         std::string err;
         engine = mathset::Engine::create(config, &err);
-        if (engine)
-            renderer = std::make_shared<mathset::qt::Renderer>(engine->fonts());
+        if (!engine)
+            qFatal("The math engine did not start with %s: %s", config.fonts.mathFont.c_str(), err.c_str());
+        renderer = std::make_shared<mathset::qt::Renderer>(engine->fonts());
     }
-
-    bool ready() const { return engine != nullptr && renderer != nullptr; }
 };
 
 /// Initialised lazily on first formula so opening documents without math pays zero startup cost.
@@ -248,9 +244,9 @@ double multlineDisplayWidth(const QString &source, bool display, double requeste
 
 namespace math {
 
-bool available()
+void requireFont()
 {
-    return state().ready();
+    resolveMathFont();
 }
 
 bool isComplete(const QString &latex)
@@ -321,8 +317,6 @@ std::shared_ptr<const Formula> typeset(const QString &latex, bool display, qreal
     if (source.isEmpty())
         return nullptr;
     MathState &s = state();
-    if (!s.ready())
-        return nullptr;
 
     // Layout is size- and colour-independent: keep TypesetOptions colours at
     // their defaults so zooming or switching themes never misses the cache.
@@ -357,15 +351,12 @@ std::shared_ptr<const Formula> typesetEm(const QString &latex, bool display, con
 
 std::size_t cacheSize()
 {
-    MathState &s = state();
-    return s.ready() ? s.engine->cacheSize() : 0;
+    return state().engine->cacheSize();
 }
 
 void clearCache()
 {
-    MathState &s = state();
-    if (s.ready())
-        s.engine->clearCache();
+    state().engine->clearCache();
 }
 
 } // namespace math

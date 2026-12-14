@@ -167,13 +167,7 @@ private slots:
         QVERIFY(status->isChecked());
         QVERIFY(!window.findChild<QWidget *>(QStringLiteral("footer"))->isHidden());
 
-        // Settings the editor does not act on yet are shown, disabled.
-        for (QCheckBox *box : page->findChildren<QCheckBox *>()) {
-            if (box->text() == QLatin1String("Auto pair brackets and quotes"))
-                QVERIFY(!box->isEnabled());
-        }
-
-        // Auto Numbering Math Equations is enabled and wired to the editor.
+        // Auto Numbering Math Equations is wired to the editor.
         QComboBox *mathNum = nullptr;
         for (QComboBox *combo : page->findChildren<QComboBox *>()) {
             if (combo->itemText(0) == QLatin1String("No Automatic Equation Numbering"))
@@ -595,6 +589,26 @@ private slots:
         QVERIFY(!window.editor()->markdown().contains(QStringLiteral("中文")));
         triggerAction(window, QStringLiteral("GBK"));
         QVERIFY(window.editor()->markdown().contains(QStringLiteral("中文")));
+        triggerAction(window, QStringLiteral("Save"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), bytes);
+    }
+
+    void fileThatIsNotUtf8SavesBackUnchanged()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("latin.md"));
+        const QByteArray bytes("caf\xE9\n");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(bytes);
+        file.close();
+        MainWindow window;
+        QVERIFY(window.openFile(path));
+        QCOMPARE(window.editor()->markdown(), QStringLiteral("caf\u00E9\n"));
+        triggerAction(window, QStringLiteral("Save"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), bytes);
     }
 
     void deleteConfirmsBeforeTrashing()

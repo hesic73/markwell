@@ -41,6 +41,7 @@ target_compile_definitions(ot_lib PRIVATE
 
 add_executable(open-typora src/main.cpp resources/resources.qrc)
 target_link_libraries(open-typora PRIVATE ot_lib ot_warnings)
+target_compile_definitions(open-typora PRIVATE OT_VERSION="${PROJECT_VERSION}")
 set_target_properties(open-typora PROPERTIES INSTALL_RPATH_USE_LINK_PATH ON)
 install(TARGETS open-typora RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES resources/open-typora.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

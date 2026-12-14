@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "MathRenderer.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -35,7 +36,7 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName(QStringLiteral("open-typora"));
     QApplication::setApplicationDisplayName(QStringLiteral("Open Typora"));
     QApplication::setOrganizationName(QStringLiteral("open-typora"));
-    QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QApplication::setApplicationVersion(QStringLiteral(OT_VERSION));
     QApplication::setDesktopFileName(QStringLiteral("open-typora"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/open-typora.svg")));
 
@@ -45,6 +46,8 @@ int main(int argc, char *argv[])
     parser.addVersionOption();
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Markdown files or a folder to open."));
     parser.process(app);
+
+    ot::math::requireFont();
 
     const QStringList paths = parser.positionalArguments();
     if (paths.isEmpty()) {

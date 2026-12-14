@@ -1,5 +1,6 @@
 #include "ImageStore.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
@@ -13,6 +14,9 @@ namespace ot {
 namespace {
 
 constexpr int MaxSide = 4096;
+constexpr int CacheMegabytes = 256;
+constexpr qint64 MaxDownloadBytes = 32 * 1024 * 1024;
+constexpr int DownloadTimeoutMs = 30000;
 
 QImage limited(QImage image)
 {
@@ -31,7 +35,15 @@ bool isRemote(const QString &source)
 
 ImageStore::ImageStore(QObject *parent)
     : QObject(parent)
+    , m_images(CacheMegabytes)
 {
+}
+
+QImage ImageStore::keep(const QString &key, const QImage &image)
+{
+    const QImage kept = limited(image);
+    m_images.insert(key, new QImage(kept), std::max(1, int(kept.sizeInBytes() >> 20)));
+    return kept;
 }
 
 QNetworkAccessManager *ImageStore::network()
@@ -66,8 +78,7 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
     };
     const QString trimmed = source.trimmed();
     if (trimmed.startsWith(QLatin1String("data:"))) {
-        const auto found = m_images.constFind(trimmed);
-        if (found != m_images.constEnd()) {
+        if (const QImage *found = m_images.object(trimmed)) {
             report(State::Ready);
             return *found;
         }
@@ -79,14 +90,12 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
             report(State::Failed);
             return {};
         }
-        m_images.insert(trimmed, limited(image));
         report(State::Ready);
-        return m_images.value(trimmed);
+        return keep(trimmed, image);
     }
 
     if (isRemote(trimmed)) {
-        const auto found = m_images.constFind(trimmed);
-        if (found != m_images.constEnd()) {
+        if (const QImage *found = m_images.object(trimmed)) {
             report(State::Ready);
             return *found;
         }
@@ -99,8 +108,14 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
             m_pending.insert(trimmed);
             QNetworkRequest request{QUrl(trimmed)};
             request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-            request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("OpenTypora/0.1"));
+            request.setTransferTimeout(DownloadTimeoutMs);
+            request.setHeader(QNetworkRequest::UserAgentHeader,
+                              QStringLiteral("OpenTypora/") + QCoreApplication::applicationVersion());
             QNetworkReply *reply = network()->get(request);
+            connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received) {
+                if (received > MaxDownloadBytes)
+                    reply->abort();
+            });
             connect(reply, &QNetworkReply::finished, this, [this, reply, trimmed] {
                 reply->deleteLater();
                 m_pending.remove(trimmed);
@@ -110,7 +125,7 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
                 if (image.isNull())
                     m_failed.insert(trimmed);
                 else
-                    m_images.insert(trimmed, limited(image));
+                    keep(trimmed, image);
                 emit imageReady();
             });
         }
@@ -124,8 +139,7 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
         return {};
     }
     const QString key = path + QLatin1Char('|') + QString::number(info.lastModified().toMSecsSinceEpoch());
-    const auto found = m_images.constFind(key);
-    if (found != m_images.constEnd()) {
+    if (const QImage *found = m_images.object(key)) {
         report(State::Ready);
         return *found;
     }
@@ -141,9 +155,8 @@ QImage ImageStore::image(const QString &source, const QString &baseDir, State *s
         report(State::Failed);
         return {};
     }
-    m_images.insert(key, limited(image));
     report(State::Ready);
-    return m_images.value(key);
+    return keep(key, image);
 }
 
 } // namespace ot

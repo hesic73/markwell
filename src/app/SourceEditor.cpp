@@ -1,5 +1,7 @@
 #include "SourceEditor.h"
 
+#include "Search.h"
+
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPaintEvent>
@@ -302,11 +304,7 @@ void SourceEditor::setCaretOffset(int offset)
 
 QRegularExpression SourceEditor::searchExpression() const
 {
-    QString pattern = m_regex ? m_search : QRegularExpression::escape(m_search);
-    if (m_wholeWord)
-        pattern = QStringLiteral("\\b(?:%1)\\b").arg(pattern);
-    return QRegularExpression(pattern, m_caseSensitive ? QRegularExpression::NoPatternOption
-                                                       : QRegularExpression::CaseInsensitiveOption);
+    return ot::searchExpression(m_search, m_caseSensitive, m_wholeWord, m_regex);
 }
 
 void SourceEditor::setSearch(const QString &text, bool caseSensitive, bool wholeWord, bool regex)
@@ -352,14 +350,7 @@ void SourceEditor::updateExtraSelections()
 
 int SourceEditor::matchCount() const
 {
-    const QRegularExpression expression = searchExpression();
-    if (m_search.isEmpty() || !expression.isValid())
-        return 0;
-    int count = 0;
-    QRegularExpressionMatchIterator it = expression.globalMatch(toPlainText());
-    while (it.hasNext())
-        count += it.next().capturedLength() > 0 ? 1 : 0;
-    return count;
+    return int(searchMatches(searchExpression(), toPlainText()).size());
 }
 
 bool SourceEditor::findNext(bool backwards)
@@ -380,28 +371,28 @@ bool SourceEditor::findNext(bool backwards)
 void SourceEditor::replaceCurrent(const QString &replacement)
 {
     QTextCursor cursor = textCursor();
-    if (cursor.hasSelection() && searchExpression().match(cursor.selectedText()).capturedLength() == cursor.selectedText().size())
-        cursor.insertText(m_regex ? cursor.selectedText().replace(searchExpression(), replacement) : replacement);
+    const QString text = toPlainText();
+    for (const QRegularExpressionMatch &match : searchMatches(searchExpression(), text)) {
+        if (match.capturedStart() == cursor.selectionStart() && match.capturedEnd() == cursor.selectionEnd()) {
+            cursor.insertText(replacementFor(match, replacement, m_regex));
+            break;
+        }
+    }
     findNext(false);
     updateExtraSelections();
 }
 
 int SourceEditor::replaceAll(const QString &replacement)
 {
-    const QRegularExpression expression = searchExpression();
-    if (m_search.isEmpty() || !expression.isValid())
+    const QString text = toPlainText();
+    const QList<QRegularExpressionMatch> matches = searchMatches(searchExpression(), text);
+    if (matches.isEmpty())
         return 0;
-    const int count = matchCount();
-    QString text = toPlainText();
-    QString escaped = replacement;
-    if (!m_regex)
-        escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    text.replace(expression, escaped);
     QTextCursor cursor(document());
     cursor.select(QTextCursor::Document);
-    cursor.insertText(text);
+    cursor.insertText(replaceMatches(text, matches, replacement, m_regex));
     updateExtraSelections();
-    return count;
+    return int(matches.size());
 }
 
 void SourceEditor::selectWord()

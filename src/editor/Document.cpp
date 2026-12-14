@@ -776,8 +776,6 @@ ContentMap contentMap(const Block &block)
         break;
     }
     case BlockKind::Heading: {
-        const int level = headingLevel(block);
-        Q_UNUSED(level);
         if (isAtxHeading(text)) {
             int from = int(firstNonSpace(text));
             while (from < text.size() && text.at(from) == QLatin1Char('#'))

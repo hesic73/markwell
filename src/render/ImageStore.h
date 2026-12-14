@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QHash>
+#include <QCache>
 #include <QImage>
 #include <QObject>
 #include <QSet>
@@ -32,8 +32,11 @@ signals:
 
 private:
     QNetworkAccessManager *network();
+    /// Caches `image`, scaled down when it is very large, and returns what was cached.
+    QImage keep(const QString &key, const QImage &image);
 
-    QHash<QString, QImage> m_images;
+    /// Costs are megabytes.
+    QCache<QString, QImage> m_images;
     QSet<QString> m_failed;
     QSet<QString> m_pending;
     QNetworkAccessManager *m_network = nullptr;

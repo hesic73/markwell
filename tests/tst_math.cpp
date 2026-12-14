@@ -54,9 +54,8 @@ class TestMath : public QObject
     Q_OBJECT
 
 private slots:
-    void availableAndBasicMetrics()
+    void basicMetrics()
     {
-        QVERIFY(math::available());
         const auto inlineF = math::typeset(QStringLiteral("\\sum_{i=1}^n i"), false, 16, Qt::black);
         const auto displayF = math::typeset(QStringLiteral("\\sum_{i=1}^n i"), true, 16, Qt::black);
         QVERIFY(inlineF);
@@ -328,11 +327,9 @@ private slots:
 
     void autoNumberingOffByDefault()
     {
-        // Matches Typora: Preferences > Markdown > Math > Auto numbering is off by default,
-        // and the preference is marked implemented so the UI enables it.
+        // As in Typora: Preferences > Markdown > Math > Auto numbering.
         const Settings::Definition *def = Settings::definition(pref::MathNumbering);
         QVERIFY(def != nullptr);
-        QVERIFY(def->implemented);
         QCOMPARE(def->fallback.toBool(), false);
 
         MarkdownEditor editor;

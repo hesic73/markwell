@@ -57,7 +57,6 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
-    void changeEvent(QEvent *event) override;
 
 private:
     void buildMenus();
@@ -214,7 +213,7 @@ private:
     QString m_lastExportFormat;
     /// The document's line endings, kept when saving.
     bool m_crlf = false;
-    /// Codec last used to read the file; the Reopen menu checks it.
+    /// The file is read and written in this encoding.
     QString m_encoding = QStringLiteral("UTF-8");
     /// Sidebar visibility to put back when source mode ends. Source mode hides it.
     bool m_sidebarBeforeSource = true;

@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
+#include <QRegularExpression>
 
 #include <functional>
 #include <memory>
@@ -417,6 +418,7 @@ private:
     void backspace(bool word);
     void deleteForward(bool word);
     void enter();
+    void tableEnter();
     void softBreak();
     void tab(bool backwards);
     void toggleWrap(const QString &marker, InlineType type);
@@ -468,7 +470,6 @@ private:
     QElapsedTimer m_editTimer;
     quint64 m_revision = 1;
     quint64 m_savedRevision = 1;
-    bool m_editing = false;
     bool m_wasModified = false;
 
     EditorTheme m_theme;
@@ -496,7 +497,7 @@ private:
     QBasicTimer m_autoScroll;
 
     // Find
-    QString m_search;
+    QRegularExpression m_searchExpression;
     FindOptions m_searchOptions;
     QList<Segment> matchesIn(int block) const;
 
